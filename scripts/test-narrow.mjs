@@ -239,10 +239,15 @@ try{
  await viewport(320,568,2);
  await reset();await frames();
  const queued=bar.locator('[data-state=queued]');
+ // Playwright WebKit on macOS uses Option+Tab for all controls, including buttons.
+ // This native control protocol was verified on macOS; other systems are not yet verified.
+ // Fix the key pair before testing. Never retry with a different key or refocus between presses.
+ const [forward,reverse]=process.platform==='darwin'&&browser.browserType().name()==='webkit'?['Alt+Tab','Alt+Shift+Tab']:['Tab','Shift+Tab'];
  await queued.evaluate(n=>n.focus({preventScroll:true}));
- await page.keyboard.press('Tab');
+ check(await queued.evaluate(n=>n===document.activeElement),'initial keyboard focus');
+ await page.keyboard.press(forward);
  check(await bar.locator('[data-state=working]').evaluate(n=>n===document.activeElement),'keyboard order');
- await page.keyboard.press('Shift+Tab');
+ await page.keyboard.press(reverse);
  check(await queued.evaluate(n=>n===document.activeElement),'reverse keyboard order');
  await bar.evaluate(root=>{
   window.scrollBy({top:root.getBoundingClientRect().top+12,behavior:'instant'});
@@ -291,6 +296,17 @@ try{
  await stable('space reset');
  assert.deepEqual(await storage(),initial);
  assert.deepEqual(await page.evaluate(()=>window.stageAudit.writes),[]);
+ // Independent native controls, after the board and storage checks. No app handlers.
+ await page.goto('about:blank');
+ await page.setContent('<!doctype html><input id="before"><button id="queued">Queued</button><button id="working">Working</button><input id="after">');
+ await page.locator('#before').focus();
+ const order=[];
+ for(const key of [forward,forward,reverse]){
+  await page.keyboard.press(key);
+  order.push(await page.evaluate(()=>document.activeElement.id))
+ }
+ console.log('native buttons',forward,reverse,order);
+ assert.deepEqual(order,['queued','working','queued']);
  assert.deepEqual(errors,[]);
  console.log('issues',problems.length);
  assert.equal(problems.length,0,JSON.stringify(problems.slice(0,3)))
