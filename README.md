@@ -15,7 +15,7 @@ npm run demo
 
 Open http://127.0.0.1:4178 in your browser. The demo uses only invented examples and an in-memory SQLite database. It listens exclusively on loopback, exposes read-only GET routes, denies external origins and mutations, and does not connect to any production service. Stop it with Ctrl+C; its data disappear. It is not a production authentication system.
 
-The dependency-free `npm test` runs the core synthetic suites without launching a browser. The separate browser fixtures require a locally provisioned Playwright runtime and matching browser executable. They intercept requests and use invented records; never point them at a production board.
+The dependency-free `npm test` runs the core synthetic suites without launching a browser. The separate browser fixtures require a locally provisioned Playwright runtime and matching browser executable. They intercept requests and use invented records; never point them at a production board. The narrow-layout suite checks 320–390 px touch layouts at normal and 200% zoom, responsive stage filters, keyboard focus, and the absence of storage writes.
 
 ```sh
 BROWSER=chrome npm run test:browser

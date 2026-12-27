@@ -585,8 +585,11 @@ main{padding-top:18px}
  .layout-note{font-size:11px;line-height:1.45;margin:5px 0 8px}
  .mobile-stage-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;position:sticky;top:0;z-index:6;background:#f6f9fded;border:1px solid #dce6f1;border-radius:10px;padding:5px;margin:8px 0;box-shadow:0 5px 12px #31496810;backdrop-filter:blur(10px)}
  .mobile-stage-switch[hidden],.overview-mode .mobile-stage-switch{display:none!important}
- .stage-filter{min-height:39px;display:flex;align-items:center;justify-content:center;gap:4px;padding:4px;border:1px solid transparent;border-radius:7px;background:transparent;color:#526781;font-size:12px;font-weight:700;white-space:normal}
+ .mobile-stage-switch[data-columns="2"]{grid-template-columns:repeat(2,minmax(0,1fr));position:static}
+ .mobile-stage-switch[data-columns="1"]{grid-template-columns:minmax(0,1fr);position:static}
+ .stage-filter{min-height:44px;min-width:44px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;padding:4px;border:1px solid transparent;border-radius:7px;background:transparent;color:#526781;font-size:12px;font-weight:700;white-space:normal}
  .stage-filter[aria-pressed="true"]{background:#e6efff;border-color:#bbcffa;color:#315ab3}
+ .stage-filter>span{flex:none;white-space:nowrap}
  .stage-filter .count{min-width:15px;font-size:10px;padding:1px 4px}
  .stage-filter[data-state="blocked"]{color:#a16831}.stage-filter[data-state="done"]{color:#465972}
  .board-wrap{overflow:visible;padding:2px 0 5px;scroll-snap-type:none;min-width:0;max-width:100%}
@@ -4269,17 +4272,36 @@ function finishPointer(e,cancel=false){const d=drag;if(!d||e&&d.pointer!==e.poin
 function clearKeyboard(){keyboardDrag=null}
 function cancelInteraction(){if(drag)finishPointer(null,true);clearKeyboard();closeMenu()}
 document.addEventListener('pointermove',pointerMove,{passive:false});document.addEventListener('pointerup',e=>finishPointer(e));document.addEventListener('pointercancel',e=>finishPointer(e,true));window.addEventListener('blur',cancelInteraction);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(drag||keyboardDrag||openMenu)){e.preventDefault();cancelInteraction()}});document.addEventListener('pointerdown',e=>{if(openMenu&&!e.target.closest('.move-pop,.grip'))closeMenu()})
+// Measure unwrapped labels and counts, never the width of an already wrapped row.
+function fitMobileStages(){
+ const root=el('mobileStageSwitch');
+ if(!root?.clientWidth||!root.firstElementChild)return;
+ const grid=getComputedStyle(root),button=getComputedStyle(root.firstElementChild);
+ const width=root.clientWidth-parseFloat(grid.paddingLeft)-parseFloat(grid.paddingRight);
+ const gap=parseFloat(grid.columnGap);
+ const inset=parseFloat(button.paddingLeft)+parseFloat(button.paddingRight)+
+  parseFloat(button.borderLeftWidth)+parseFloat(button.borderRightWidth)+parseFloat(button.columnGap);
+ // offsetWidth rounds to CSS pixels. Allow for both child rounding errors.
+ const cell=Math.max(44,...Array.from(root.children,b=>b.firstElementChild.offsetWidth+b.lastElementChild.offsetWidth+inset+1));
+ const columns=width>=3*cell+2*gap?'3':width>=2*cell+gap?'2':'1';
+ if(root.dataset.columns!==columns)root.dataset.columns=columns
+}
+let stageFrame;
+const stageSizes=new ResizeObserver(()=>{
+ if(!stageFrame)stageFrame=requestAnimationFrame(()=>{stageFrame=0;fitMobileStages()})
+});
 function renderMobileStages(filtered,archived,q){
  const root=el('mobileStageSwitch'),defs=laneDefs(),options=[{id:'all',name:'全部状态'},...defs];
  if(!options.some(l=>l.id===mobileLane))mobileLane='all';
+ stageSizes.disconnect();
  const focused=document.activeElement?.dataset?.state;root.replaceChildren();root.hidden=view!=='board';
  for(const l of options){
   const n=l.id==='all'?filtered.length:filtered.filter(t=>currentLane(t)===l.id).length;
-  const btn=make('button','stage-filter',l.name);btn.type='button';btn.dataset.state=l.id;btn.setAttribute('aria-pressed',String(l.id===(workspaceFilters.stage||mobileLane)));btn.append(make('span','count',n));
+  const btn=make('button','stage-filter');btn.append(make('span','stage-label',l.name));btn.type='button';btn.dataset.state=l.id;btn.setAttribute('aria-pressed',String(l.id===(workspaceFilters.stage||mobileLane)));btn.append(make('span','count',n));
   btn.addEventListener('click',()=>{
    if(workspaceFilters.stage){workspaceFilters.stage='';mobileLane=l.id;render(data);Array.from(root.children).find(b=>b.dataset.state===l.id)?.focus({preventScroll:true});return}
    if(mobileLane===l.id)return;
-   const pinned=root.getBoundingClientRect().top<=1;
+   const pinned=getComputedStyle(root).position==='sticky'&&root.getBoundingClientRect().top<=1;
    mobileLane=l.id;cancelInteraction();
    for(const b of root.children)b.setAttribute('aria-pressed',String(b===btn));
    for(const lane of defs)mobileLaneClasses(el('lane-'+lane.id),lane.id);
@@ -4294,6 +4316,9 @@ function renderMobileStages(filtered,archived,q){
   });
   root.append(btn);if(focused===l.id)btn.focus({preventScroll:true});
  }
+ fitMobileStages();
+ stageSizes.observe(root);
+ for(const part of root.querySelectorAll('.stage-filter>span'))stageSizes.observe(part);
 }
 function mobileLaneClasses(node,id,count){
  node.classList.toggle('mobile-stage-hidden',mobileLane!=='all'&&mobileLane!==id);
