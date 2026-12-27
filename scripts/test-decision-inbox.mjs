@@ -66,6 +66,7 @@ const walk=n=>typeof n==='object'&&n?[n,...n.children.flatMap(walk)]:[];
 let rejectCopy;const navigator={clipboard:{writeText:()=>new Promise((_,reject)=>{rejectCopy=reject})}};
 const run=new Function('fetch','el','make','document','navigator',[
  'let constraintsReady=true,category="overview";const done=t=>["merged","deployed","complete"].includes(t.status),projectOf=t=>t.project,scopeOf=t=>t.scope,taskKey=t=>make("button","task-key",t.id),typeBadge=()=>null;const copied=[],notices=[];let syncOK=true;const syncCopyApproval=text=>syncOK&&(copied.push(text),true),announce=text=>notices.push(text);',
+ part('function projectArchiveProjection','let archiveUiRun'),
  part('async function fetchPage','async function findJournal'),
  part('function validLink','function directDependencies'),
  part('async function openApproval','// Read-only projection.'),
@@ -128,10 +129,28 @@ for(const key of ['task-key','detail','copy','command']){
 }
 const href='https://chatgpt.com/dots?id='+'a'.repeat(64)+'%7E'+'b'.repeat(32)+'&message_id=Sentinel_'+'c'.repeat(32);
 const linked={...permit,_guard:{...permit._guard,approval:{...proof,entry:{stage:'授权入口',time:proof.request.time,text:href}}}};
+// Same attested request, only the dependency evidence changes.
+for(const flag of ['invalid','dependency_review','cycle']){
+ const unsafe={...linked,_guard:{...linked._guard,[flag]:true}};
+ const projected=check(unsafe,Date.now());
+ assert.ok(projected,flag+' must not hide pending approval');
+ assert.equal(projected.readOnly,true);
+ assert.equal(projected.code,undefined);assert.equal(projected.link,undefined);
+ assert.equal(check({...timedPermit,_guard:{...timedPermit._guard,[flag]:true}},Date.parse('2030-01-01T00:00:00Z')),null);
+ ui.refresh([unsafe,unsafe]);
+ assert.equal(el('approvalCount').textContent,1);
+ assert.equal(el('approvalCards').children.length,1);
+ assert.match(el('approvalZone')['aria-label'],/待处理/);
+ assert.match(el('approvalCards').children[0]['aria-label'],/前置关系异常，不可提交/);
+ assert.deepEqual(walk(el('approvalCards')).filter(n=>n.tag==='button'||n.tag==='a').map(n=>n.dataset.approvalControl),['detail']);
+ assert.equal(findControl('PERMIT','detail').dataset.readerId,'PERMIT');
+}
+ui.refresh([linked]);
+assert.ok(findControl('PERMIT','link'));assert.ok(findControl('PERMIT','command'));
 const linkedTasks=tasks.map(t=>t.id==='PERMIT'?linked:t);
 ui.refresh(linkedTasks);findControl('PERMIT','link').focus();ui.refresh(linkedTasks);
 assert.equal(document.activeElement,findControl('PERMIT','link'));
-ui.refresh();assert.equal(document.activeElement,el('approvalToggle'));
+ui.refresh();assert.equal(document.activeElement,findControl('PERMIT','detail'));
 const outside=el('refresh');outside.focus();ui.refresh();assert.equal(document.activeElement,outside);
 findControl('PERMIT','command').focus();ui.refresh(tasks.filter(t=>t.id!=='PERMIT'));assert.equal(document.activeElement,el('approvalToggle'));
 ui.refresh();findControl('PERMIT','command').focus();ui.refresh([]);assert.equal(document.activeElement,el('catOverview'));

@@ -1,8 +1,8 @@
+import {launchBrowser,viewportOptions} from './launch-browser.mjs';
 // Real Worker HTML with synthetic GET responses only. No live board or accounts.
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import worker from '../worker/index.js';
-const {chromium}=await import(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const output=process.env.SCREENSHOTS;
 if(output)await mkdir(output,{recursive:true});
 const base='https://fixture.invalid/';
@@ -19,12 +19,13 @@ add('B','示例前置','blocked','personal','设备与维护');
 Object.assign(constraints.at(-1),{dependency:{text:'["M3"]'},blocked:true});
 add('A','示例申请','blocked','personal','设备与维护',true);
 tasks[0].device='另一台设备';constraints[3].history_count=1;
-const fixture={format:2,persisted:true,constraints_persisted:true,receipt_revision:0,start_requests:[],
- generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
+const board={format:2,persisted:true,constraints_persisted:true,receipt_revision:0,start_requests:[],
+ updated_at:'2026-01-01T00:00:00Z',generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
  snapshot:{project:'演示项目',updated_at:'2026-01-01T00:00:00Z',tasks,events:[]},constraints,items:[],focus:'personal'};
 async function check(browser,width){
+ const fixture=structuredClone(board);
  const mobile=width<600,height=width===320?568:mobile?844:820,errors=[];
- const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+ const page=await browser.newPage({viewport:{width,height},...viewportOptions(mobile),serviceWorkers:'block'});
  page.setDefaultTimeout(3500);
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',route=>{
@@ -65,7 +66,12 @@ async function check(browser,width){
   assert.equal(await close.innerText(),'关闭');
   assert.ok(await close.evaluate(n=>n===document.activeElement));
   assert.equal(await close.evaluate(n=>getComputedStyle(n).outlineStyle!=='none'),mode==='keyboard');
-  assert.match(await reader.innerText(),/验证方式/);
+  const records=reader.locator('.task-records');
+  assert.equal(await records.locator('h3').innerText(),'任务记载 · 历史参考');
+  assert.equal(await records.locator('.reader-text').innerText(),'检查深色模式下的显示效果。');
+  assert.equal(await records.locator('.reader-note').first().innerText(),'以下内容未核实属于当前轮次，不能据此判定本轮通过。');
+  assert.match(await reader.locator('.reader-fields').innerText(),/执行状态\s*待核实/);
+  assert.doesNotMatch(await reader.innerText(),/启动回执|交付证据|模型|验收 · 通过|会话角色与返工关系/);
   assert.ok(await reader.evaluate(n=>[document.documentElement,n,n.querySelector('.reader-body')].every(e=>e.scrollWidth<=e.clientWidth)));
   const rect=await reader.boundingBox();assert.equal(rect.width,mobile?width-20:784);
   assert.ok(Math.abs(rect.x*2+rect.width-width)<2&&Math.abs(rect.y*2+rect.height-height)<2);
@@ -100,6 +106,16 @@ async function check(browser,width){
  await checkOpener(q('#archiveCards .task-open').first(),'keyboard');
  await checkOpener(q('#archiveCards .task-title').first(),'click');
  await press(q('#archiveBack'));
+ // A separate maintenance task has no technical record. Keep all populated opener cases above.
+ fixture.snapshot.tasks.find(t=>t.id==='M2').test='';
+ fixture.revision='c'.repeat(64);
+ await page.evaluate(()=>refresh());
+ await press(q('[data-id="M2"] .task-open'));
+ assert.equal(await q('#readerName').innerText(),'示例维护 2');
+ assert.equal(await reader.locator('.task-records,.reader-role-evidence').count(),0);
+ assert.match(await reader.innerText(),/阶段/);
+ assert.doesNotMatch(await reader.innerText(),/启动回执|交付证据|执行状态|模型|关联任务/);
+ await press(close);
  await press(q('[data-id="B"] .wait-key'));
  await press(q('#wait-list .wait-target').first());
  assert.match(page.url(),/view=maintenance/);
@@ -109,5 +125,5 @@ async function check(browser,width){
  assert.match(page.url(),/view=maintenance/);
  assert.deepEqual(errors,[]);await page.close();console.log(width,'maintenance passed')
 }
-const browser=await chromium.launch({channel:'chrome',args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']});
+const browser=await launchBrowser();
 try{for(const width of [1366,390,320])await check(browser,width)}finally{await browser.close()}

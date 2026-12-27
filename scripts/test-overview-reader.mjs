@@ -1,8 +1,9 @@
+import {fillSearch} from './fixture-search.mjs';
+import {launchBrowser,viewportOptions} from './launch-browser.mjs';
 // Real Worker HTML with synthetic GET responses only. No live board or accounts.
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import worker from '../worker/index.js';
-const {chromium}=await import(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const output=process.env.SCREENSHOTS;
 if(output)await mkdir(output,{recursive:true});
 const base='https://fixture.invalid/';
@@ -17,20 +18,22 @@ for(let i=0;i<12;i++)add('P'+i,'示例任务 '+i,'working','personal');
 add('W','示例工具栏图标','deployed','work');
 add('M','示例维护','working','personal','设备与维护');
 add('A','示例申请','blocked','personal','演示项目',true);
+const issued=new Date().toISOString();
 Object.assign(constraints.at(-1),{scope:'personal',project:'演示项目',approval_review:false,approval:{
- state:'pending',decision:null,scope:'personal',project:'演示项目',request_id:'2026-01-01T00:00:00Z/A',
- request:{stage:'需要你确认',time:'2026-01-01T00:00:00Z',text:'请核对申请范围'},entry:null}});
+ state:'pending',decision:null,scope:'personal',project:'演示项目',request_id:issued+'/A',
+ request:{stage:'需要你确认',time:issued,text:'请核对申请范围'},entry:null}});
 add('AR','示例授权待核实','blocked','personal','演示项目',true);
 add('Q','示例长标题'+ '任务看板的移动端交互与显示效果检查'.repeat(3),'queued','personal');
 constraints.at(-1).display_markers=[];
 add('E','示例优化','review','personal');
 constraints.at(-1).display_markers[0].text='improvement';
-const fixture={format:2,persisted:true,constraints_persisted:true,receipt_revision:0,start_requests:[],
- generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
- snapshot:{project:'演示项目',updated_at:'2026-01-01T00:00:00Z',tasks,events:[]},constraints,items:[],focus:'personal'};
+const board={format:2,persisted:true,constraints_persisted:true,receipt_revision:0,start_requests:[],
+ updated_at:issued,generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
+ snapshot:{project:'演示项目',updated_at:issued,tasks,events:[]},constraints,items:[],focus:'personal'};
 async function check(browser,width){
+ const fixture=structuredClone(board);
  const mobile=width<600,height=width===320?568:mobile?844:820,errors=[];
- const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+ const page=await browser.newPage({viewport:{width,height},...viewportOptions(mobile),serviceWorkers:'block'});
  page.setDefaultTimeout(3500);
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',route=>{
@@ -56,7 +59,7 @@ async function check(browser,width){
  await page.goto(base+'?view=dev');
  await page.goto(base+'?view=overview');
  await press(q('[data-flow-view=family]'));await family('W').waitFor();
- await search.fill('示例');
+ await fillSearch(page,search,'示例');
  assert.equal(await q('[data-approval-id=AR]').count(),0);
  async function roundTrip(opener,mode,photo=false){
   await opener.evaluate(n=>n.scrollIntoView({behavior:'instant',block:'center'}));
@@ -116,11 +119,31 @@ async function check(browser,width){
  await press(q('[data-flow-view=status]'));
  const card=q('.flow-task[data-task-id="P0"]');
  await roundTrip(card,'click');
+ // A view change can itself require repaint. Establish a stable frame first.
+ const poll=async()=> {
+  const [response]=await Promise.all([
+   page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v2/board'),
+   page.evaluate(()=>refresh())
+  ]);
+  assert.equal((await response.json()).revision,fixture.revision);
+  assert.equal(await q('#connection').textContent(),'已同步');
+ };
+ await poll();
  await press(card);
- const old=await card.elementHandle();
- await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ const old=await card.elementHandle(),fields=await reader.locator('.reader-fields').elementHandle();
+ await poll();
+ assert.ok(await old.evaluate(n=>n.isConnected));
+ assert.ok(await fields.evaluate(n=>n.isConnected));
+ assert.ok(await close.evaluate(n=>n===document.activeElement));
+ fixture.revision='b'.repeat(64);
+ fixture.snapshot.tasks[0].name='示例任务 0 更新';
+ await poll();
  await page.waitForFunction(n=>!n.isConnected,old);
- await esc();assert.ok(await card.evaluate(n=>n===document.activeElement));
+ assert.equal(await reader.locator('#readerName').innerText(),fixture.snapshot.tasks[0].name);
+ const updated=await card.elementHandle();
+ await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await page.waitForFunction(n=>!n.isConnected,updated);
+ await esc();await reader.waitFor({state:'detached'});assert.ok(await card.evaluate(n=>n===document.activeElement));
  await page.goBack();assert.equal(page.url(),base+'?view=dev');
  await page.goForward();assert.equal(page.url(),base+'?view=overview');
  await press(q('[data-flow-view=family]'));await press(family('W'));
@@ -132,5 +155,5 @@ async function check(browser,width){
  assert.equal(await reader.count(),0);
  assert.deepEqual(errors,[]);await page.close();console.log(width,'overview reader passed')
 }
-const browser=await chromium.launch({channel:'chrome',args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']});
+const browser=await launchBrowser();
 try{for(const width of [1366,390,320])await check(browser,width)}finally{await browser.close()}

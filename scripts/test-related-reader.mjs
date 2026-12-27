@@ -1,8 +1,9 @@
+import {fillSearch} from './fixture-search.mjs';
+import {launchBrowser,viewportOptions} from './launch-browser.mjs';
 // Real Worker HTML with synthetic GET responses only. No live board or accounts.
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import worker from '../worker/index.js';
-const {chromium}=await import(process.env.PLAYWRIGHT_CORE||'playwright-core');
 const output=process.env.SCREENSHOTS;
 if(output)await mkdir(output,{recursive:true});
 const base='https://fixture.invalid/';
@@ -27,12 +28,15 @@ for(let i=0;i<7;i++){
 }
 const longName='示例很长的归档任务名称'+'LongUnbrokenName'.repeat(35);
 tasks.at(-1).name=longName;
-const fixture={format:2,persisted:true,constraints_persisted:true,receipt_revision:0,start_requests:[],
- generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
+const board={format:2,persisted:true,constraints_persisted:true,receipt_revision:0,start_requests:[],
+ updated_at:'2026-01-01T00:00:00Z',generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
  snapshot:{project:'演示项目',updated_at:'2026-01-01T00:00:00Z',tasks,events:[]},constraints,items:[],focus:'personal'};
+const focusResults=[];
 async function check(browser,width){
+ const fixture=structuredClone(board);
+ let observation=null;
  const mobile=width<600,height=width===320?568:mobile?844:820,errors=[];
- const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce',isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+ const page=await browser.newPage({viewport:{width,height},reducedMotion:'reduce',...viewportOptions(mobile),serviceWorkers:'block'});
  page.setDefaultTimeout(3500);
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',route=>{
@@ -40,7 +44,7 @@ async function check(browser,width){
   if(req.method()==='GET'&&u.origin+'/'===base){
    if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:html});
    if(u.pathname==='/api/v2/board')return route.fulfill({json:fixture});
-   if(u.pathname==='/api/v2/coordinator-observation')return route.fulfill({status:503,body:''})
+   if(u.pathname==='/api/v2/coordinator-observation')return route.fulfill(observation?{json:observation}:{status:503,body:''})
   }
   errors.push(req.method()+' '+u.pathname);return route.abort()
  });
@@ -91,7 +95,7 @@ async function check(browser,width){
   await page.waitForFunction(n=>!n.isConnected,old);
   await verify(id)
  }
- await start('overview');await mode('family');await search.fill('示例');
+ await start('overview');await mode('family');await fillSearch(page,search,'示例');
  const toggle=q('[data-family-id=P] .family-toggle');
  await press(toggle);assert.equal(await family('C').count(),0);await press(toggle);
  await open(family('C'),'C');
@@ -123,9 +127,14 @@ async function check(browser,width){
  assert.equal(await reader.locator('.traced').getAttribute('data-related-id'),'D6');
  await reader.locator('.reader-body').evaluate(n=>n.scrollTop=0);
  await shot('many');await follow('C');await shot('via-parent');await follow('R');
+ assert.match(await reader.innerText(),/返工关系.*待核实/);
  await shot('family');await follow('M');await refresh('M');
  assert.equal(await reader.locator('.reader-track').count(),0);
- assert.match(await reader.innerText(),/返工关系.*待核实/);
+ assert.equal(await reader.locator('.reader-role-evidence').count(),0);
+ assert.doesNotMatch(await reader.innerText(),/返工关系|复审 · 通过|验收 · 通过/);
+ const waiting=reader.locator('.relations').filter({hasText:'等待此任务'});
+ assert.equal(await waiting.locator('[data-related-id=R]').count(),1);
+ assert.match(await waiting.innerText(),/示例返工/);
  await back('R');await back('C');await back('P');await back('C');
  assert.equal(await reader.locator('.reader-back').count(),0);
  await finish();
@@ -147,7 +156,48 @@ async function check(browser,width){
  await refresh('M');await finish();
  await start('maintenance');await open(q('[data-id=M] .task-open'),'M');await follow('R');
  await refresh('R');await shot('maintenance');await back('M');await finish();
+ if(width!==320){
+  // One valid target C appears twice on R, as both parent and prerequisite.
+  fixture.constraints.find(g=>g.task_id==='R').dependency={text:'["C"]'};
+  fixture.revision='c'.repeat(64);
+  const now=Date.now();
+  const steps=['submit','reject'].map((result,i)=>({
+   result,role:i?'review':'development',host:'local',session:String(i+1).repeat(12),
+   checked_at:now-1,completed_at:now-3000+i,source:'codex-thread-turn',
+   native_role:null,native_role_missing:'not_reported',summary:i?'review_rejected':'candidate_submitted'
+  }));
+  observation={generation:fixture.generation,revision:fixture.revision,updated_at:fixture.updated_at,
+   receipt_revision:0,sequence:1,epoch_id:'f'.repeat(64),as_of:now,expires_at:now+60000,sessions:[],
+   role_evidence:[{task_id:'R',scope:'personal',project:'演示项目',
+    rounds:[{round:1,commit:'a'.repeat(40),tree:'b'.repeat(40),steps}]}]};
+  await start('dev');
+  const hit=b=>mobile?b.tap():b.press('Enter');
+  for(const index of [0,1]){
+   await hit(q('[data-id=R] .task-open'));
+   const role=reader.locator('.reader-role-evidence');
+   assert.match(await role.innerText(),/第 1 轮[\s\S]*复审 · 退回[\s\S]*已退回 · 后续候选待核实/);
+   assert.doesNotMatch(await role.innerText(),/验收 · 通过/);
+   const links=reader.locator('[data-related-id=C]');
+   assert.deepEqual(await links.evaluateAll(nodes=>nodes.map(n=>n.closest('.reader-track')?'主任务':n.closest('.relations').querySelector('b').textContent)),['主任务','前置任务']);
+   const target=links.nth(index);
+   await target.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+   await target.focus();
+   assert.ok(await target.evaluate(n=>n===document.activeElement));
+   await hit(target);
+   assert.equal(await q('#readerName').innerText(),'示例复审');
+   await hit(reader.locator('.reader-back'));
+   assert.equal(await q('#readerName').innerText(),'示例返工');
+   const actual=await links.evaluateAll(nodes=>nodes.indexOf(document.activeElement));
+   console.log(width,'return focus',index,actual);
+   focusResults.push({width,index,actual});
+   await hit(close);
+  }
+ }
  assert.deepEqual(errors,[]);await page.close();console.log(width,'family, status links, cross-category refresh, archive and back passed')
 }
-const browser=await chromium.launch({channel:'chrome',args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']});
-try{for(const width of [1366,390,320])await check(browser,width)}finally{await browser.close()}
+const browser=await launchBrowser();
+try{
+ for(const width of [1366,390,320])await check(browser,width);
+ // Collect both input methods before failing so a desktop failure cannot skip mobile.
+ for(const {width,index,actual} of focusResults)assert.equal(actual,index,width+' return to C entry '+index);
+}finally{await browser.close()}

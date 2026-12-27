@@ -44,9 +44,9 @@ assert.match(script,/taskSearchQuery\(el\('flowSearch'\)\.value\)/);
 assert.doesNotMatch(script,/el\('search'\)\.value\.toLowerCase\(\)\.trim\(\)/);
 // The former independent surfaces use the same canonical task key. The normal
 // navigation target remains the row/reader, not a nested button.
-for(const usage of ["taskKey(t,'flow-id')","taskKey(t,'causal-id')","taskKey(t,'family-id')","taskKey(t,'track-id')","taskKey(t,'task-id',true)","taskKey(t,'reader-id',true)","taskKey(t,'reader-full-id',true)","taskKey(t,'approval-task-key',true)","taskKey(t,'block-task-key')","taskKey(other,'relation-id')","taskKey({id:d.id},'wait-task-key',!target)","taskKey(t,'agent-task-key',true)"]){assert.ok(script.includes(usage),usage)}
+for(const usage of ["taskKey(t,'flow-id')","taskKey(t,'causal-id')","taskKey(t,'family-id')","taskKey(t,'track-id')","taskKey(t,'task-id',true)","taskKey(t,'reader-id',true)","taskKey(t,'reader-full-id',true)","taskKey(t,'approval-task-key',true)","taskKey(t,'block-task-key')","item.append(b,taskKey(other,'relation-id',true))","item.append(row,taskKey({id:d.id},'wait-task-key',true))","taskKey(t,'agent-task-key',true)"]){assert.ok(script.includes(usage),usage)}
 assert.match(html,/\.task-key\{[^}]*text-overflow:ellipsis[^}]*user-select:all/);
 assert.match(html,/\.reader-fields \.task-key\{[^}]*white-space:normal[^}]*overflow-wrap:anywhere/);
 assert.match(html,/\.family-title\{[^}]*text-overflow:ellipsis[^}]*white-space:nowrap/);
-assert.match(script,/function jumpToTask\(t\)/);assert.match(script,/function bindReader\(trigger,t,opener=trigger\)/);
+assert.match(script,/function jumpToTask\(t,restoreOrigin,panel=null\)/);assert.match(script,/jumpToTask\(t,restoreOrigin,panel\?pinnedRelation\(\):null\)/);assert.match(script,/function bindReader\(trigger,t,opener=trigger\)/);
 console.log('PASS real Worker page source, canonical ID raw copy/selection, event isolation, keyboard native button, exact #ID search, all task surfaces, no backend calls');

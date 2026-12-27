@@ -298,62 +298,130 @@ const html=await (await worker.fetch(new Request(origin+"/"),{})).text();
 const start=html.indexOf("let coordinatorSnapshot=null,coordinatorRun=0,coordinatorExpiry=0;");
 const end=html.indexOf("async function loadCoordinator",start);
 assert.ok(start>=0&&end>start);
-const evaluate=new Function("snapshot","task","now","const Date=class extends globalThis.Date{static now(){return now}};"+html.slice(start,end)+"coordinatorSnapshot=snapshot;return agentView(task);");
+const evaluate=new Function("snapshot","task","now","current","const Date=class extends globalThis.Date{static now(){return now}};const {generation:boardGeneration,revision:ideasBoardRevision,receipt_revision:receiptRevision,ready:constraintsReady}=current;"+html.slice(start,end)+"coordinatorSnapshot=snapshot;return agentView(task);");
+const boundEvaluate=(snapshot,task,now,current={...snapshot,ready:true})=>evaluate(snapshot,task,now,current);
 const loadEnd=html.indexOf('// When automatic observation',end);
-const reload=new Function('response','board','now',`
+const reload=new Function('response','board','now','prior',`
  const Date=class extends globalThis.Date{static now(){return now}};
  const document={visibilityState:'visible'},fetch=async()=>({ok:true,json:async()=>response});
  ${html.slice(start,loadEnd)}
- return loadCoordinator(board);
+ if(prior)coordinatorReadWatermark={epoch:prior.epoch_id,sequence:prior.sequence,asOf:0,kind:'live',signature:'',expiresAt:0};return loadCoordinator(board);
 `);
 for(let attempt=0;attempt<2;attempt++){
  const restored=await reload(expiredResponse,board,expiredResponse.as_of);
- const a=evaluate(restored,{id:'A'},expiredResponse.as_of),b=evaluate(restored,{id:'B'},expiredResponse.as_of);
+ const a=boundEvaluate(restored,{id:'A'},expiredResponse.as_of),b=boundEvaluate(restored,{id:'B'},expiredResponse.as_of);
  assert.equal(a.label,'已过期');assert.deepEqual(a.rows,[]);assert.ok(!a.running);
  assert.ok(a.note.includes(new Date(sampleAt-1000).toISOString())&&a.note.includes(new Date(sampleAt).toISOString()));
  assert.match(b.note,/本次未核实/);assert.doesNotMatch(b.note,/上次核实/);
 }
 assert.equal(await reload(expiredResponse,{...board,receipt_revision:99},expiredResponse.as_of),null);
 const loaded=await reload(mix,board,mix.as_of);
-const view=evaluate(loaded,{id:'B'},mix.as_of);
+// Keep one served loader closure across real refresh attempts. Null display does
+// not erase the independent epoch/sequence high-water.
+const replayHarness=new Function('board','first','now',`
+ let time=now,response=first;const Date=class extends globalThis.Date{static now(){return time}};
+ const document={visibilityState:'visible'};const fetch=async()=>response.status?{ok:false,status:response.status}:{ok:true,json:async()=>response};
+ ${html.slice(start,loadEnd)}
+ return {async read(value,at=now){response=value;time=at;coordinatorSnapshot=await loadCoordinator(board);return coordinatorSnapshot;},hide(){coordinatorSnapshot=null;},visibility(value){document.visibilityState=value;coordinatorSnapshot=null;}};
+`)(board,mix,mix.as_of);
+const high={...mix,sequence:8},low={...mix,sequence:7};
+assert.equal((await replayHarness.read(high)).sequence,8);
+assert.equal(await replayHarness.read(low),null);assert.equal(await replayHarness.read(low),null);
+assert.equal((await replayHarness.read(high)).sequence,8); // identical same-sequence refresh, no TTL extension
+assert.equal(await replayHarness.read({...high,sessions:[...high.sessions].reverse()}),null); // conflict
+assert.equal(await replayHarness.read(high),null); // poisoned sequence does not revive
+replayHarness.hide();assert.equal(await replayHarness.read(low),null);
+const newer={...high,sequence:9};assert.equal((await replayHarness.read(newer)).sequence,9);
+replayHarness.visibility('hidden');assert.equal(await replayHarness.read(newer),null);
+replayHarness.visibility('visible');assert.equal((await replayHarness.read(newer)).sequence,9);
+assert.equal(await replayHarness.read({status:503}),null);assert.equal(await replayHarness.read(low),null);
+assert.equal((await replayHarness.read({...high,sequence:10})).sequence,10);
+assert.equal(await replayHarness.read({status:404}),null);assert.equal(await replayHarness.read({...high,sequence:10}),null);
+const newEpoch={...high,epoch_id:'a'.repeat(64),sequence:1};assert.equal((await replayHarness.read(newEpoch)).sequence,1);
+assert.equal(await replayHarness.read({...high,sequence:100}),null);
+// Higher sequence does not legalize an older sample or regress an exact turn.
+const terminalRow={...newEpoch.sessions[0],status:'terminal',source_state:'reported_terminal',wait_clear:false,completed_at:Math.floor(newEpoch.sessions[0].sampled_at/1000)};
+const finished={...newEpoch,sequence:2,sessions:[terminalRow,...newEpoch.sessions.slice(1)]};
+assert.equal(await replayHarness.read(finished),null); // conflicts with prior same sampled_at
+const freshTerminal={...terminalRow,sampled_at:terminalRow.sampled_at+1};
+const completed={...finished,sequence:3,as_of:Math.max(finished.as_of,freshTerminal.sampled_at),sessions:[freshTerminal,...finished.sessions.slice(1)]};
+assert.equal((await replayHarness.read(completed,completed.as_of)).sequence,3);
+const regressed={...newEpoch,sequence:4};assert.equal(await replayHarness.read(regressed),null);
+const newerRegressed={...regressed,sequence:5,as_of:Math.max(regressed.as_of,freshTerminal.sampled_at+1),sessions:[{...regressed.sessions[0],sampled_at:freshTerminal.sampled_at+1},...regressed.sessions.slice(1)]};
+assert.equal(await replayHarness.read(newerRegressed,newerRegressed.as_of),null);
+const ttlEpoch={...high,epoch_id:'b'.repeat(64),sequence:1,as_of:Math.max(high.as_of,newerRegressed.as_of)};
+assert.equal((await replayHarness.read(ttlEpoch,ttlEpoch.as_of)).sequence,1);
+assert.equal(await replayHarness.read(ttlEpoch,ttlEpoch.expires_at),null);
+assert.equal(await replayHarness.read(ttlEpoch),null); // rollback cannot revive expired data
+// Transactionality: a valid terminal earlier in a rejected batch must not
+// poison that unrelated session, while the genuinely conflicting row is fenced.
+const batchTime=ttlEpoch.as_of+1000;
+const batch={...high,epoch_id:'c'.repeat(64),sequence:1,as_of:batchTime,expires_at:batchTime+60000,
+ sessions:high.sessions.slice(0,2).map(r=>({...r,status:'running',source_state:'reported_active',wait_clear:true,completed_at:null,sampled_at:batchTime-1000}))};
+assert.equal((await replayHarness.read(batch,batchTime)).sequence,1);
+const rejectedBatch={...batch,sequence:2,sessions:[{...batch.sessions[0],status:'terminal',source_state:'reported_terminal',wait_clear:false,completed_at:Math.floor((batchTime-900)/1000),sampled_at:batchTime-900},
+ {...batch.sessions[1],status:'unknown',source_state:'reported_waiting',wait_clear:false}]};
+assert.equal(await replayHarness.read(rejectedBatch,batchTime),null);
+assert.equal(await replayHarness.read(rejectedBatch,batchTime),null);
+assert.equal(await replayHarness.read(batch,batchTime),null);
+const recoveredBatch={...batch,sequence:3,sessions:batch.sessions.map(r=>({...r,sampled_at:batchTime-800}))};
+assert.equal((await replayHarness.read(recoveredBatch,batchTime)).sequence,3);
+assert.ok(recoveredBatch.sessions.every(r=>r.status==='running'));
+assert.equal(await replayHarness.read(rejectedBatch,batchTime),null);
+assert.equal((await replayHarness.read(recoveredBatch,batchTime)).sequence,3);
+
+
+
+assert.equal(await reload(mix,board,mix.as_of,{epoch_id:mix.epoch_id,sequence:mix.sequence+1}),null);
+for(const patch of [{source_state:'fake'},{wait_clear:'false'},{status:'running',source_state:'reported_waiting',wait_clear:false},
+ {status:'terminal',source_state:'reported_terminal',completed_at:null},{sampled_at:0}]){
+ const invalid={...mix,sessions:[{...mix.sessions[0],...patch},...mix.sessions.slice(1)]};
+ assert.equal(await reload(invalid,board,mix.as_of),null);
+}
+
+const view=boundEvaluate(loaded,{id:'B'},mix.as_of);
 assert.equal(view.running,false);assert.equal(view.label,'状态混合');assert.equal(view.brief,'多');
 assert.match(view.rows[0].state,/原生报告本轮进行中，等待状态未核实/);
 assert.match(view.rows[1].state,/原生报告正在等待/);assert.match(view.note,/内部 Agent 数量未知/);
 console.log('PASS actual loadCoordinator across reloads, expired timestamps only, reported states never green');
 const displayTime=Date.now();
-const snapshot={as_of:displayTime,expires:displayTime+1000,sessions:fresh.sessions};
-const mixed=evaluate(snapshot,{id:"A"},displayTime);
+const snapshot={generation:board.generation,revision:board.revision,receipt_revision:board.receipt_revision,as_of:displayTime,expires:displayTime+1000,sessions:fresh.sessions};
+const mixed=boundEvaluate(snapshot,{id:"A"},displayTime);
 assert.equal(mixed.label,"2/4*");assert.match(mixed.full,/协调者采样/);assert.match(mixed.note,/非平台 Agent 总数/);
-assert.equal(evaluate(snapshot,{id:"B"},displayTime).label,"1/1");
-assert.equal(evaluate(snapshot,{id:"C"},displayTime).label,"未登记");
-assert.equal(evaluate(snapshot,{id:"A"},displayTime+1001).label,"已过期");
+assert.equal(boundEvaluate(snapshot,{id:"B"},displayTime).label,"1/1");
+for(const current of [{...snapshot,ready:false},{...snapshot,ready:true,generation:'other'},{...snapshot,ready:true,revision:'other'},{...snapshot,ready:true,receipt_revision:snapshot.receipt_revision+1}]) {
+ const denied=boundEvaluate(snapshot,{id:'B'},displayTime,current);assert.equal(denied.label,'待核实');assert.ok(!denied.running);
+}
+
+assert.equal(boundEvaluate(snapshot,{id:"C"},displayTime).label,"未登记");
+assert.equal(boundEvaluate(snapshot,{id:"A"},displayTime+1001).label,"已过期");
 const ended={...snapshot,sessions:snapshot.sessions.map(r=>({...r,status:"terminal"}))};
-assert.equal(evaluate(ended,{id:"A"},displayTime).label,"本轮结束");
-assert.match(evaluate(ended,{id:"A"},displayTime).full,/0\/4.*本轮结束/);
-assert.equal(evaluate(ended,{id:"A"},displayTime).running,false);
-const expired=evaluate(ended,{id:'A'},displayTime+1000);
+assert.equal(boundEvaluate(ended,{id:"A"},displayTime).label,"本轮结束");
+assert.match(boundEvaluate(ended,{id:"A"},displayTime).full,/0\/4.*本轮结束/);
+assert.equal(boundEvaluate(ended,{id:"A"},displayTime).running,false);
+const expired=boundEvaluate(ended,{id:'A'},displayTime+1000);
 assert.equal(expired.label,'已过期');assert.ok(!expired.running);assert.deepEqual(expired.rows,[]);
 assert.match(expired.note,/上次核实/);
 assert.equal(mixed.running,true);
 const pending={...snapshot,sessions:snapshot.sessions.map(r=>({...r,status:"unknown",source_state:"unknown",wait_clear:false,completed_at:null}))};
-assert.equal(evaluate(pending,{id:"A"},displayTime).label,"待核实");
+assert.equal(boundEvaluate(pending,{id:"A"},displayTime).label,"待核实");
 for(const [source_state,label,brief] of [
  ['reported_active','报告进行中','进?'],['reported_waiting','报告等待','等'],['unknown','待核实','?']
 ]){
  const reported={...pending,sessions:pending.sessions.map(r=>({...r,source_state}))};
- const projection=evaluate(reported,{id:'A'},displayTime);
+ const projection=boundEvaluate(reported,{id:'A'},displayTime);
  assert.equal(projection.label,label);assert.equal(projection.brief,brief);
  assert.equal(projection.running,false);assert.match(projection.full,/运行数待核实/);assert.doesNotMatch(projection.full,/已核实运行下限 0/);
  assert.match(projection.note,/内部 Agent 数量未知/);
  if(source_state==='reported_active')assert.match(projection.full,/等待未核实/);
- assert.equal(evaluate(reported,{id:'A'},displayTime+1001).label,'已过期');
+ assert.equal(boundEvaluate(reported,{id:'A'},displayTime+1001).label,'已过期');
 }
 const partial={...pending,sessions:pending.sessions.map((r,i)=>({...r,source_state:i===0?'reported_active':'unknown'}))};
-assert.equal(evaluate(partial,{id:'A'},displayTime).label,'状态混合');
-assert.equal(evaluate(partial,{id:'A'},displayTime).running,false);
-assert.equal(evaluate(null,{id:'A'},displayTime).label,'待核实');
+assert.equal(boundEvaluate(partial,{id:'A'},displayTime).label,'状态混合');
+assert.equal(boundEvaluate(partial,{id:'A'},displayTime).running,false);
+assert.equal(boundEvaluate(null,{id:'A'},displayTime).label,'待核实');
 assert.match(html,/content:attr\(data-session-brief\)/);
-assert.equal(evaluate({...snapshot,sessions:[]},{id:"A"},displayTime).label,"未登记");
+assert.equal(boundEvaluate({...snapshot,sessions:[]},{id:"A"},displayTime).label,"未登记");
 console.log("PASS actual inline browser projection 2/4*, 1/1 shared, 0/4 terminal, unknown/stale; no browser launch");
 
 // Actual extracted inline functions; simulates an open reader and session modal
@@ -364,7 +432,7 @@ const runUI=new Function("assert","sample",`
  const Date=class extends globalThis.Date{static now(){return time}};
  const timers=new Map(),setTimeout=(fn,delay)=>{timers.set(++serial,{fn,at:time+delay});return serial},
  clearTimeout=id=>timers.delete(id);
- const task={id:'B'},data={},current='B',revision='unchanged',ideasBoardRevision='unchanged',receipt=4,receiptRevision=4;
+ const task={id:'B'},data={},current='B',revision=sample.revision,ideasBoardRevision=sample.revision,receipt=sample.receipt_revision,receiptRevision=sample.receipt_revision,boardGeneration=sample.generation,constraintsReady=true;
  const attrs=new Map(),num={textContent:''},body={scrollTop:137},focus={value:'the same chip'},
  chip={dataset:{},isConnected:true,title:'',classList:{toggle(){}},querySelector:()=>num,setAttribute:(key,value)=>attrs.set(key,value)};
  const tags={querySelector:()=>chip},taskById=id=>id===task.id?task:null,isMaintenance=()=>false;

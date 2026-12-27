@@ -70,7 +70,7 @@ const ctx=vm.createContext({el,Date:{now:()=>now},setTimeout:(fn,ms)=>timers.pus
  document:{createElement:t=>new Element(t),querySelector:el,querySelectorAll:q=>{assert.equal(q,'[data-flow-view]');return buttons}},
  localStorage:{getItem:()=>saved,setItem:(k,v)=>{assert.equal(k,'dev-board-overview-flow-v1');saved=v}},
  data:{tasks,events:[]},category:'overview',activeReader:null,assignmentFilter:null,causalChains:[],activeOverviewEdges:[],
- decisionItems:new Map([['SUB',{kind:'确认 / 决定'}]]),
+ constraintsReady:true,decisionItems:new Map([['SUB',{kind:'确认 / 决定'}]]),
  clearSpotlight:noop,closeWait:noop,working:noop,pendingApproval:noop,done:noop,renderAssignments:noop,
  updateFlowFilters:()=>filter,overviewScope:t=>t.scope,overviewScopeLabel:g=>g.scope,
  directDependencies:()=>({items:[]}),dependencyCheck:()=>({items:[],invalid:false}),dependencyLabel:d=>d.id,statusLabel:t=>t.status||'待核实',queueDependencyDraw:noop,renderCausalProjects:()=>dependency++});
@@ -82,7 +82,7 @@ Object.assign(tasks[1],{status:'blocked'});
 const before=structuredClone(tasks);
 buttons[3].click();
 assert.equal(saved,'trace');assert.equal(buttons[3]['aria-pressed'],'true');
-const decisionStat=el('overviewStats').children.find(n=>n.children.some(c=>c.textContent==='等你处理'));
+const decisionStat=el('overviewStats').children.find(n=>n.children.some(c=>c.textContent==='待处理'));
 const blockedStat=el('overviewStats').children.find(n=>n.children.some(c=>c.textContent==='其他阻塞'));
 assert.equal(decisionStat.children[0].textContent,1);assert.equal(blockedStat.children[0].textContent,0);
 assert.equal(rows().length,2);assert.equal(root.all().filter(n=>n.textContent==='轨迹未知').length,2);

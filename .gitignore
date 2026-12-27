@@ -7,3 +7,10 @@ node_modules/
 *.db
 *.db-*
 .DS_Store
+site.tar.gz
+.sites-checkout/
+*.bundle
+*.log
+*.png
+*.tar
+*.tar.gz

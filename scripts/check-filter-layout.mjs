@@ -1,10 +1,9 @@
+import {fillSearch} from './fixture-search.mjs';
+import {launchBrowser,viewportOptions} from './launch-browser.mjs';
 // Run with Node and playwright-core available via local dependencies or NODE_PATH.
-import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
 
-// BROWSER=webkit or BROWSER=chromium uses the matching Playwright runtime.
-const { chromium, webkit } = createRequire(import.meta.url)('playwright-core');
 const base = 'https://fixture.invalid/';
 const html = await (await worker.fetch(new Request(base), {})).text();
 const long = 'LongUnbrokenName'.repeat(15);
@@ -12,6 +11,7 @@ const tasks = ['甲'+long, '乙', '设备与维护', '设备与维护'].map((pro
   id:'T-'+i, project, name:'样例'+i+long, device:'设备'+i+(i%2?'':long), scope:'work',
   status:'working', summary:'样例', model:'测试', next:'测试', test:'', blocker:'', commit:''
 }));
+const projectKey=t=>JSON.stringify([t.scope,t.project]);
 function board(url) {
   const query = url.searchParams.get('search') || '';
   const matches = tasks.filter(t=>[t.name,t.id,t.project,t.device].some(v=>v.toLowerCase().includes(query.toLowerCase())));
@@ -19,7 +19,7 @@ function board(url) {
   const rows = matches.slice(start,start+2);
   const next_cursor=!url.searchParams.has('section') && start+2<matches.length ? String(start+2) : null;
   return {
-    format:2, generation:'test', revision:'a'.repeat(64), receipt_revision:0,
+    format:2, updated_at:'2026-01-01T00:00:00Z',generation:'test', revision:'a'.repeat(64), receipt_revision:0,
     persisted:true, constraints_persisted:true, focus:'all', start_requests:[], items:[],
     next_cursor,total:matches.length,total_tasks:tasks.length,total_constraints:tasks.length,
     snapshot:{updated_at:'2026-01-01T00:00:00Z',project:'合成',tasks:rows,events:[]},
@@ -27,20 +27,18 @@ function board(url) {
   };
 }
 
-const engine=process.env.BROWSER||'chrome';
-const browser = engine==='webkit'?await webkit.launch():await chromium.launch({
-  channel:engine==='chrome'?'chrome':undefined,args:['--disable-background-networking']
-});
+const browser=await launchBrowser();
 try {
   for (const width of [1366,1280,961,801,652,651,650,390,320]) {
     const mobile = width<=650;
-    const page = await browser.newPage({viewport:{width,height:850},hasTouch:mobile,isMobile:mobile,serviceWorkers:'block'});
+    const page = await browser.newPage({viewport:{width,height:850},...viewportOptions(mobile),serviceWorkers:'block'});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(3500);
     await page.route('**/*',route=>{
       const url = new URL(route.request().url());
       if (url.origin+'/'===base && route.request().method()==='GET') {
+        if (url.pathname==='/api/v2/coordinator-observation') return route.fulfill({status:503,body:''});
         if (url.pathname==='/') return route.fulfill({contentType:'text/html',body:html});
         if (url.pathname==='/api/v2/board') return route.fulfill({json:board(url)});
       }
@@ -87,7 +85,7 @@ try {
       }
       if(mobile) await search.tap();
       const index=view==='maintenance'?2:0;
-      await search.fill('样例'+index);
+      await fillSearch(page,search,'样例'+index);
       assert.equal(await page.evaluate(()=>document.activeElement.id),flow?'flowSearch':'search');
       await page.keyboard.press('Tab');
       if(mobile){
@@ -106,7 +104,7 @@ try {
       await check();
       assert.ok(!(await results.innerText()).includes('样例'+index));
       if(view!=='maintenance'){
-        await page.locator(flow?'#flowProject':'#projectPicker').selectOption(tasks[index].project);
+        await page.locator(flow?'#flowProject':'#projectPicker').selectOption(projectKey(tasks[index]));
       }
       if(flow||!mobile)await page.locator(flow?'#flowStage':'#stagePicker').selectOption('working');
       if(view==='dev')await page.locator('#typePicker').selectOption('uncategorized');
@@ -129,18 +127,18 @@ try {
       assert.equal(await device.inputValue(),'');
       assert.equal(await page.evaluate(()=>document.activeElement.id),flow?'flowProject':'search');
       await device.selectOption(tasks[index+1].device);
-      if(view!=='maintenance')await page.locator(flow?'#flowProject':'#projectPicker').selectOption('乙');
+      if(view!=='maintenance')await page.locator(flow?'#flowProject':'#projectPicker').selectOption(projectKey(tasks[1]));
       await check();
       assert.ok((await results.innerText()).includes('样例'+(index+1)));
       await reset.click();
-      await search.fill('T-3');
+      await fillSearch(page,search,'T-3');
       assert.equal(await page.locator('#categoryOverviewCount').textContent(),'4');
       assert.equal((await results.innerText()).includes('样例3'),view!=='dev');
-      await search.fill(tasks[3].name);
+      await fillSearch(page,search,tasks[3].name);
       assert.equal((await results.innerText()).includes('样例3'),view!=='dev');
-      await search.fill('不存在的合成任务');
+      await fillSearch(page,search,'不存在的合成任务');
       assert.ok(!(await results.innerText()).includes('样例'));
-      await search.fill('');
+      await fillSearch(page,search,'');
       await check();
       assert.deepEqual(errors,[]);
       console.log(width,view,'OK');

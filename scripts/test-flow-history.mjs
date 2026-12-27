@@ -6,7 +6,7 @@ const origin='https://fixture.invalid',headers={'oai-authenticated-user-id':'syn
 async function call(name,args={}){const response=await(await worker.fetch(new Request(origin+'/mcp',{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})}),{DB})).json(),r=response.result,v=JSON.parse(r.content[0].text);assert(!r.isError,v.error);return v}
 const board=()=>call('read_development_page'),base=x=>({operation_id:crypto.randomUUID(),base_revision:x.revision,base_updated_at:x.updated_at});
 const record=(i,stage='测试')=>({time:new Date(Date.UTC(2026,0,1,0,0,i)).toISOString(),stage,text:'合成真实历史 '+i});
-async function add(id,status,history){const b=await board();await call('commit_development_task',{...base(b),create:true,task:{id,name:'合成 '+id,project:'演示',scope:'personal',status,model:'',commit:'',summary:'',test:'',blocker:'',next:'',history}})}
+async function add(id,status,history){const b=await board();await call('commit_development_task',{...base(b),create:true,task:{id,name:'合成 '+id,project:'演示',scope:'personal',status,model:'',commit:'',summary:'',test:'',blocker:id==='MAIN'?'SYNTH_FILTERED_OUT_BLOCKER':'',next:id==='MAIN'?'SYNTH_FILTERED_OUT_NEXT':'',history}})}
 await board();await add('BASE','deployed',[record(1)]);await add('MAIN','working',[{...record(40,'依赖任务'),text:'["BASE"]'},...Array.from({length:31},(_,i)=>record(39-i))]);await add('CHILD','queued',[record(3)]);await add('ZERO','queued',[]);
 let b=await board();const child=b.snapshot.tasks.find(t=>t.id==='CHILD'),g=b.constraints.find(t=>t.task_id==='CHILD');await call('commit_development_task',{...base(b),create:false,task:child,parent_change:{task_id:'CHILD',expected_version:g.parent_version,parent_id:'MAIN'}});b=await board();
 for(const t of b.snapshot.tasks){t._guard=b.constraints.find(g=>g.task_id===t.id);t.history_count=t._guard.history_count;t.history=t._guard.display_markers}
@@ -21,20 +21,48 @@ vm.runInContext([part('function directDependencies(','function dependencyCompone
 const show=(ids,expanded=[])=>{const visible=new Set(ids),entries=[{project:'演示',scope:'personal',tasks:tasks.filter(t=>visible.has(t.id))}];ctx.prepareTraceHistory(visible);root.replaceChildren();ctx.renderRoundTrace(root,entries,tasks,visible,{expanded:new Set(expanded),history:true});};
 const row=id=>root.all().find(n=>n.dataset.turnId===id),clickOpen=id=>{const r=row(id);r.open=true;r.listeners.toggle();return r},text=n=>n.all().map(x=>x.textContent).join('\n'),button=(r,label)=>r.all().find(n=>n.tag==='button'&&n.textContent===label),settle=async()=>{await new Promise(r=>setTimeout(r,25));for(let i=0;i<6;i++)await new Promise(r=>setImmediate(r))},until=async fn=>{for(let i=0;i<80;i++){if(fn())return;await new Promise(r=>setTimeout(r,5))}assert(fn(),'async fixture did not settle')};
 ctx.setTraceReadVersion(b);show(tasks.map(t=>t.id));assert.equal(requests.length,0);
-let r=clickOpen('MAIN');await settle();assert.equal(requests.length,1);assert.equal(requests[0].id,'MAIN');assert.match(text(r),/任务历史记录/);assert.match(text(r),/会话证据未接入/);assert.match(text(r),/当前阶段 · working/);assert.match(text(r),/归属子任务 · CHILD/);assert.match(text(r),/直接前置 · BASE 完成 · 合成 BASE · 已满足/);assert.match(text(r),/已读取 25 \/ 32 条/);assert.match(text(r),/合成真实历史 39/);assert.doesNotMatch(text(r),/Agent S|运行中|第 1 轮/);
+let r=clickOpen('MAIN');await settle();assert.equal(requests.length,1);assert.equal(requests[0].id,'MAIN');assert.match(text(r),/任务历史记录/);assert.match(text(r),/会话证据未接入/);assert.match(text(r),/当前阶段 · working/);assert.match(text(r),/SYNTH_FILTERED_OUT_BLOCKER/);assert.match(text(r),/SYNTH_FILTERED_OUT_NEXT/);assert.match(text(r),/归属子任务 · CHILD/);assert.match(text(r),/直接前置 · BASE 完成 · 合成 BASE · 已满足/);assert.match(text(r),/已读取 25 \/ 32 条/);assert.match(text(r),/合成真实历史 39/);assert.doesNotMatch(text(r),/Agent S|运行中|第 1 轮/);
 await button(r,'查看更多历史').onclick();await settle();assert.equal(requests.length,2);assert(requests[1].cursor);assert.match(text(r),/已读取 32 \/ 32 条/);assert.match(text(r),/合成真实历史 9/);assert.equal(r.all().filter(n=>n.className==='turn-history-entry').length,31);
+assert.match(text(r),/当前快照读取完整/);
+const control=(r,key)=>r.all().find(n=>n.dataset.historyControl===key);
+control(r,'query').value='真实历史 39';control(r,'query').oninput();assert.equal(r.all().filter(n=>n.className==='turn-history-entry').length,1);
+control(r,'query').value='';control(r,'query').oninput();control(r,'order').value='oldest';control(r,'order').onchange();
+let rows=r.all().filter(n=>n.className==='turn-history-entry');assert.match(text(rows[0]),/真实历史 9/);assert.match(text(rows.at(-1)),/真实历史 39/);
+control(r,'group').value='stage';control(r,'group').onchange();assert.match(text(r),/阶段记录段 1（非 Agent 轮次）/);
+control(r,'stage').value=JSON.stringify('测试');control(r,'stage').onchange();assert.equal(r.all().filter(n=>n.className==='turn-history-entry').length,31);
+
 show(tasks.map(t=>t.id),['MAIN']);await settle();r=row('MAIN');assert.equal(requests.length,2);assert.match(text(r),/已读取 32 \/ 32 条/);
 const empty=clickOpen('ZERO');assert.equal(requests.length,2);assert.match(text(empty),/暂无历史记录/);assert.doesNotMatch(text(r),/合成真实历史/);
-show(['CHILD'],['MAIN']);await settle();assert.equal(requests.length,2);assert.match(text(row('MAIN')),/筛选外主任务仅作为关系上下文，不读取历史/);assert.doesNotMatch(text(row('MAIN')),/合成真实历史/);
+show(['CHILD'],['MAIN']);await settle();assert.equal(requests.length,2);assert.match(text(row('MAIN')),/筛选外主任务仅作为关系上下文，不读取历史/);assert.doesNotMatch(text(row('MAIN')),/合成真实历史|SYNTH_FILTERED_OUT_(?:BLOCKER|NEXT)/);
 show(tasks.map(t=>t.id));holdId='MAIN';r=clickOpen('MAIN');await until(()=>pending.length===1);const stale=requests.at(-1);const other=clickOpen('BASE');await settle();assert(stale.signal.aborted);assert.match(text(other),/合成真实历史 1/);pending.shift()();await settle();assert.doesNotMatch(text(r),/合成真实历史/);assert.equal(requests.at(-1).id,'BASE');
 show(tasks.map(t=>t.id));ctx.clearTraceHistory();mutate=p=>p.revision='f'.repeat(64);r=clickOpen('MAIN');await settle();assert.match(text(r),/版本或分页已变化/);assert.doesNotMatch(text(r),/合成真实历史/);
 // Validate all pagination fences, including generation, receipt, stamp, total, cursor and shape.
 const first=await(await get('/api/v2/board?section=history&task_id=MAIN')).json();const version={generation:b.generation,revision:b.revision,receipt:b.receipt_revision,stamp:b.updated_at};const state={version,total:main.history_count,readCount:0,cursor:''};assert(ctx.traceHistoryPage(first,state));
 for(const patch of [{section:'events'},{generation:'wrong'},{revision:'wrong'},{receipt_revision:b.receipt_revision+1},{updated_at:'wrong'},{total:99},{next_cursor:null},{next_cursor:'a'.repeat(64)+'.26'},{items:[]},{items:[{stage:'测试',time:'x',text:42}]}])assert.equal(ctx.traceHistoryPage({...first,...patch},state),null);
+// A changed second page discards already displayed partial evidence, not just the new page.
+show(tasks.map(t=>t.id));ctx.clearTraceHistory();r=clickOpen('MAIN');await settle();
+assert.match(text(r),/部分加载/);assert.match(text(r),/合成真实历史 39/);
+mutate=p=>p.receipt_revision++;
+await button(r,'查看更多历史').onclick();await settle();assert.match(text(r),/版本或分页已变化/);assert.doesNotMatch(text(r),/合成真实历史/);
 const p2=await(await get('/api/v2/board?section=history&task_id=MAIN&cursor='+encodeURIComponent(first.next_cursor))).json();assert(ctx.traceHistoryPage(p2,{...state,readCount:25,cursor:first.next_cursor}));
 show(tasks.map(t=>t.id));ctx.clearTraceHistory();holdId='MAIN';r=clickOpen('MAIN');await until(()=>pending.length===1);const inFlight=requests.at(-1);ctx.setTraceReadVersion({...b,receipt_revision:b.receipt_revision+1});assert(inFlight.signal.aborted);pending.shift()();await settle();assert.doesNotMatch(text(r),/合成真实历史/);
 ctx.setTraceReadVersion(b);show(tasks.map(t=>t.id));holdId='MAIN';r=clickOpen('MAIN');await until(()=>pending.length===1);document.visibilityState='hidden';ctx.clearTraceHistory();pending.shift()();await settle();assert.doesNotMatch(text(r),/合成真实历史/);document.visibilityState='visible';
 show(tasks.map(t=>t.id));holdId='MAIN';r=clickOpen('MAIN');await until(()=>pending.length===1);main.scope='work';pending.shift()();await settle();assert.doesNotMatch(text(r),/合成真实历史/);main.scope='personal';
 show(['CHILD','BASE']);const baseRow=clickOpen('BASE');await settle();assert.match(text(baseRow),/合成真实历史 1/);const readCount=requests.length;clickOpen('MAIN');await settle();assert.equal(requests.length,readCount);assert.doesNotMatch(text(baseRow),/合成真实历史/);
 const savedDep=main._guard.dependency,childTask=tasks.find(t=>t.id==='CHILD'),childDep=childTask._guard.dependency;main._guard.dependency={text:'["CHILD"]'};childTask._guard.dependency={text:'["MAIN"]'};show(tasks.map(t=>t.id),['MAIN']);assert.match(text(row('MAIN')),/直接前置关系待核实/);assert.doesNotMatch(text(row('MAIN')),/直接前置 · CHILD/);main._guard.dependency=savedDep;childTask._guard.dependency=childDep;
+
+// Direct UI selects child only when visible; no family-wide eager fetch.
+show(['CHILD'],['MAIN']);await settle();r=row('MAIN');const prior=requests.length;
+assert.ok(!button(r,'读取 MAIN 历史'));await button(r,'读取 CHILD 历史').onclick();await settle();
+assert.equal(requests.length,prior+1);assert.equal(requests.at(-1).id,'CHILD');assert.match(text(r),/合成真实历史 3/);assert.doesNotMatch(text(r),/SYNTH_FILTERED_OUT_(?:BLOCKER|NEXT)/);
+show(['CHILD'],['MAIN']);await settle();r=row('MAIN');assert.equal(requests.length,prior+1);assert.match(text(r),/合成真实历史 3/);
+show(['MAIN'],['MAIN']);await settle();assert.doesNotMatch(text(row('MAIN')),/合成真实历史 3/);
+// Same raw row without an identity is not a duplicate; malformed time stays in journal order.
+const raw=[{stage:'复审',time:'2026-01-01T10:00:00+08:00',text:'same'},{stage:'复审',time:'2026-01-01T10:00:00+08:00',text:'same'},{stage:'开发',time:'12/1 9:30',text:'old'},{stage:'复审',time:'2026-02-30T10:00:00Z',text:'bad'},{stage:'',time:'',text:'missing'},{stage:'授权入口',time:'',text:'private'}];
+const p=ctx.traceHistoryRows(raw);assert.equal(p.rows.length,5);assert.equal(p.rows[0].record.text,p.rows[1].record.text);assert.deepEqual(Array.from(p.rows,x=>x.segment),[1,1,1,2,1]);assert.equal(p.invalid,3);assert.equal(p.hidden,1);assert.equal(p.rows[1].delta,0);assert.equal(p.rows[2].delta,null);
+assert.deepEqual(Array.from(ctx.traceHistoryRows(raw,'SAME').matched,x=>x.index),[0,1]);
+assert.deepEqual(Array.from(ctx.traceHistoryRows(raw,'',null,'oldest').matched,x=>x.index),[4,3,2,1,0]);
+assert.deepEqual(Array.from(ctx.traceHistoryRows(raw,'','复审','oldest','stage').matched,x=>x.index),[3,1,0]);assert.equal(ctx.traceHistoryRows(raw,'','').matched.length,1);
+assert.equal(ctx.traceHistoryTime('2026-02-30T10:00:00Z'),null);assert.equal(ctx.traceHistoryTime('2026-01-01T10:00:00+25:00'),null);
+assert.match(ctx.traceHistoryInterval(-1000),/时间逆序.*非执行耗时/);
 assert.equal(JSON.stringify(await board()),before);db.close();console.log('PASS actual Worker history pagination, visible parent/child and direct dependency separation, no eager reads, same-version redraw, filter/outside denial, raced task/receipt/version/visibility invalidation, exact page fences, no board writes or invented sessions');

@@ -1,14 +1,15 @@
+import {fillSearch} from './fixture-search.mjs';
+import {launchBrowser,viewportOptions} from './launch-browser.mjs';
 // Only serve the worker HTML and synthetic GET responses. Never contact a board.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import worker from '../worker/index.js';
-const { chromium } = await import(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const output=process.env.SCREENSHOTS;
 if(output)await mkdir(output,{recursive:true});
 const base='https://fixture.invalid/';
 const html=await (await worker.fetch(new Request(base+'?view=dev'),{})).text();
 const long='LongText'.repeat(90);
-async function check(width){
+async function check(width,wheelOnly=false){
  const mobile=width<=390,height=width===320?568:mobile?844:820;
  const tasks=[],constraints=[],errors=[];
  let failHistory=false;
@@ -16,7 +17,7 @@ async function check(width){
   tasks.push({id,name,status,project:'示例图标库',scope:'personal',device:'测试机 A',model:'',commit:'',
    summary:'合成示例 · 检查工具栏在两套主题下的显示效果。',test:'明暗主题下，工具栏图标与背景的对比度均达到 3:1。',
    next:'色板确认后，调整图标颜色并复测两套主题。',blocker:status==='blocked'?'深色主题的背景色值尚未确认。':''});
-  constraints.push({task_id:id,parent_id:null,parent_version:1,history_count:2,blocked:false,
+  constraints.push({task_id:id,scope:'personal',project:'示例图标库',approval_review:false,parent_id:null,parent_version:1,history_count:2,blocked:false,
    display_markers:[{stage:'任务分类',text:'bug'}],...guard});
  }
  add('D08','修复深色主题下的图标对比度','blocked',{blocked:true,dependency:{text:'["D04"]'}});
@@ -27,9 +28,9 @@ async function check(width){
  add('D06','示例授权','blocked',{blocked:true,approval_review:true});
  for(let i=0;i<7;i++)add('C'+i,'示例交付 '+i,'deployed');
  const fixture={format:2,persisted:true,constraints_persisted:true,receipt_revision:0,start_requests:[],
-  generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
+  updated_at:'2026-12-26T00:00:00Z',generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
   snapshot:{project:'示例图标库',updated_at:'2026-12-26T00:00:00Z',tasks,events:[]},constraints,items:[]};
- const page=await browser.newPage({viewport:{width,height},hasTouch:mobile,isMobile:mobile,serviceWorkers:'block',reducedMotion:mobile?'reduce':'no-preference'});
+ const page=await browser.newPage({viewport:{width,height},...viewportOptions(mobile&&!wheelOnly),serviceWorkers:'block',reducedMotion:mobile?'reduce':'no-preference'});
  page.setDefaultTimeout(3000);
  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
  await page.route('**/*',async route=>{
@@ -40,7 +41,7 @@ async function check(width){
    if(url.pathname==='/api/v2/board'){
     const more=url.searchParams.get('cursor');
     const history=url.searchParams.get('section')==='history';
-    if(url.searchParams.get('search')==='D08')return route.fulfill({json:{...fixture,total:1,snapshot:{...fixture.snapshot,tasks:tasks.slice(0,1)},constraints:constraints.slice(0,1)}});
+    if(url.searchParams.get('search')==='d08')return route.fulfill({json:{...fixture,total:1,snapshot:{...fixture.snapshot,tasks:tasks.slice(0,1)},constraints:constraints.slice(0,1)}});
     if(history&&failHistory){failHistory=false;return route.fulfill({status:503,body:''})}
     const row=more?{stage:'开发中',time:'10:08',text:long,audit_verified:false}:{stage:'有阻塞',time:'10:24',text:'背景色仍在调整，已暂停复测。'};
     return route.fulfill({json:history?{...fixture,items:[row],next_cursor:more?null:'2'}:fixture});
@@ -66,17 +67,28 @@ async function check(width){
  assert.equal(await q('[data-id="D06"]').count(),1);
  await title.evaluate(n=>n.scrollIntoView({block:'center',behavior:'instant'}));
  await title.focus();const before=await geom();
- if(mobile)await title.tap();else await page.keyboard.press('Enter');
+ if(mobile&&!wheelOnly)await title.tap();else await page.keyboard.press('Enter');
  await q('.reader-body .entry').waitFor();
  await fits();assert.deepEqual(await geom(),before);
  assert.ok(await close.evaluate(n=>n===document.activeElement));
  assert.match(await reader.innerText(),/待核实/);
  assert.match(await reader.innerText(),/D04 完成/);
  if(mobile)await page.waitForTimeout(350); // Let Chrome's touch highlight fade before capture.
- if(output)await page.screenshot({path:output+'/'+width+'.png'});
- await page.mouse.move(4,4);await page.mouse.wheel(0,500);
+ if(output&&!wheelOnly)await page.screenshot({path:output+'/'+width+'.png'});
+ assert.ok(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY==='hidden'));
+ // Mobile WebKit does not expose a wheel. Exercise keyboard containment and
+ // run the same narrow viewport separately with WebKit's desktop wheel.
+ if(mobile&&!wheelOnly&&browser.browserType().name()==='webkit')await page.keyboard.press('PageDown');
+ else{await page.mouse.move(4,4);await page.mouse.wheel(0,500)}
  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
  assert.deepEqual(await geom(),before);
+ if(wheelOnly){
+  await body.evaluate(n=>n.scrollTop=0);
+  await body.hover();await page.mouse.wheel(0,300);
+  await page.waitForFunction(()=>document.querySelector('.reader-body').scrollTop>0);
+  assert.deepEqual(await geom(),before);
+  assert.deepEqual(errors,[]);await page.close();console.log('WebKit narrow desktop wheel containment passed');return;
+ }
  await page.keyboard.press('Shift+Tab');assert.ok(await reader.evaluate(n=>n.contains(document.activeElement)));
  await page.keyboard.press('Tab');assert.ok(await close.evaluate(n=>n===document.activeElement));
  await q('#taskReader .agent-count').click();await q('#agentDetail').waitFor();await esc();await q('#agentDetail').waitFor({state:'detached'});
@@ -84,9 +96,9 @@ async function check(width){
  await q('.reader-body .history-more').focus();await page.keyboard.press('Enter');await q('.reader-body .entry').nth(1).waitFor();
  assert.ok(await body.evaluate(n=>n===document.activeElement));
  assert.match(await body.innerText(),/历史文本，未核验/);
- await body.evaluate(n=>n.scrollTop=n.scrollHeight);await fits();assert.deepEqual(await close.boundingBox(),head);
+ await body.evaluate(n=>n.scrollTop=n.scrollHeight);assert.ok(await body.evaluate(n=>n.scrollTop>0));await fits();assert.deepEqual(await close.boundingBox(),head);
  assert.deepEqual(await geom(),before);
- if(output)await page.screenshot({path:output+'/'+width+'-relations.png'});
+ if(output&&!wheelOnly)await page.screenshot({path:output+'/'+width+'-relations.png'});
  await q('.reader-body .related-link').filter({hasText:'D04'}).click();
  assert.equal(await q('#readerName').textContent(),'确认主题色板');
  await q('.reader-back').click();
@@ -102,30 +114,49 @@ async function check(width){
  await page.mouse.click(3,4);await reader.waitFor({state:'detached'});
  assert.ok(await trigger.evaluate(n=>n===document.activeElement));
  const search=q('#search');
- await search.fill('D08');await q('[data-id="D04"]').waitFor({state:'detached'});
+ await fillSearch(page,search,'D08');await q('[data-id="D04"]').waitFor({state:'detached'});
  await trigger.click();await q('.related-link').filter({hasText:'D04'}).click();
  await close.click();assert.equal(await search.inputValue(),'D08');
- await search.fill('');await q('[data-id="D04"]').waitFor();
+ await fillSearch(page,search,'');await q('[data-id="D04"]').waitFor();
  await trigger.click();tasks[0].name=long;fixture.revision='b'.repeat(64);
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await q('#readerName').filter({hasText:long}).waitFor();
  await fits();assert.ok((await body.innerText()).includes(long));
- if(output)await page.screenshot({path:output+'/'+width+'-long.png'});
+ if(output&&!wheelOnly)await page.screenshot({path:output+'/'+width+'-long.png'});
  await close.click();assert.ok(await trigger.evaluate(n=>n===document.activeElement));
  failHistory=true;
  await q('[data-id="D02"] .task-title').click();
  await q('.reader-body .history-more').filter({hasText:'读取失败'}).click();
  await q('.reader-body .entry').waitFor();await close.click();
  await q('[data-id="D03"] .wait-key').click();
- await q('#wait-list .wait-target').filter({hasText:'D08'}).click();
+ const waitItem=q('#wait-list .wait-item').filter({hasText:'D08'});
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async id=>window.copied=id}}));
+ const copy=waitItem.locator('.wait-task-key');
+ if(mobile)await copy.tap();else await copy.click();
+ assert.equal(await page.evaluate(()=>window.copied),'D08');
+ assert.equal(await reader.count(),0);
+ assert.equal(await waitItem.locator('.wait-target button').count(),0);
+ if(mobile)await waitItem.locator('.wait-target').tap();else await waitItem.locator('.wait-target').click();
  assert.match(page.url(),/view=dev/);
  await reader.getByText('定位任务',{exact:true}).click();
  await q('[data-id="D08"].spotlight').waitFor();
  assert.equal(await reader.count(),0);
  if(mobile)await q('#mobileStageSwitch [data-state="done"]').click();
  await q('#lane-done .task-open').first().click();await close.click();
- await q('#archiveTab').click();await q('#archiveCards .task-open').first().click();await fits();await esc();
+ await q('#archiveTab').click();
+ const archived=q('#archiveCards [data-archive-id]');
+ assert.equal(await archived.count(),2);
+ const hiddenId=await archived.first().getAttribute('data-archive-id');
+ assert.equal(await q('#board [data-id="'+hiddenId+'"]').count(),0);
+ await fillSearch(page,search,'#'+hiddenId);assert.equal(await archived.count(),1);
+ await q('#archiveCards .task-open').first().click();await fits();await esc();
+ await reader.waitFor({state:'detached'});
+ await fillSearch(page,search,'');assert.equal(await archived.count(),2);
+ await q('#archiveBack').click();await q('#archiveTab').click();assert.equal(await archived.count(),2);
  assert.deepEqual(errors,[]);await page.close();console.log(width,'passed')
 }
-const browser=await chromium.launch({channel:'chrome',args:['--disable-background-networking']});
-try{for(const width of [1366,1280,390,320])await check(width)}finally{await browser.close()}
+const browser=await launchBrowser();
+try{
+ for(const width of [1366,1280,390,320])await check(width);
+ if(browser.browserType().name()==='webkit')await check(390,true);
+}finally{await browser.close()}

@@ -1,9 +1,9 @@
-// Local Chrome smoke test. Use PLAYWRIGHT_CORE to point at a local
+import {launchBrowser,viewportOptions} from './launch-browser.mjs';
+// Local browser smoke test. Use PLAYWRIGHT_CORE to point at a local
 // playwright-core/index.mjs install. Every browser request is intercepted.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import worker from '../worker/index.js';
-const { chromium } = await import(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const output = process.env.SCREENSHOTS;
 if (output) await mkdir(output, {recursive:true});
 const tasks=[], constraints=[];
@@ -26,14 +26,14 @@ task('T9','空态提示','deployed');
 task('T10','登录表单','working',[],'账号服务');
 task('T11','发送邮件','queued',['T6'],'账号服务');
 const board={format:2,persisted:true,constraints_persisted:true,receipt_revision:0,start_requests:[],
-  generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
+  updated_at:'2026-12-26T00:00:00Z',generation:'demo',revision:'a'.repeat(64),total:tasks.length,total_tasks:tasks.length,total_constraints:tasks.length,
   snapshot:{project:'报表中心',updated_at:'2026-12-26T00:00:00Z',tasks,events:[]},constraints,items:[]};
-const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
+const browser=await launchBrowser();
 const errors=[],writes=[];
 async function check(mobile){
   const fixture=structuredClone(board);
   const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:1000},
-    isMobile:mobile,hasTouch:mobile,reducedMotion:mobile?'reduce':'no-preference'});
+    ...viewportOptions(mobile),reducedMotion:mobile?'reduce':'no-preference'});
   page.setDefaultTimeout(4000);
   page.on('pageerror',e=>{errors.push(e.message);console.error(e)});
   await page.route('**/*',async route=>{
@@ -101,7 +101,8 @@ async function check(mobile){
   };
   const upstream=['T1>T5','T2>T5','T3>T5','T8>T5'];
   await edges(mobile?[]:upstream);
-  assert.equal(await panel.locator('.before-list button').count(),5);
+  assert.equal(await panel.locator('.before-list button[data-reader-id]').count(),5);
+  assert.equal(await panel.locator('.before-list button.relation-id').count(),5);
   assert.match(await panel.innerText(),/已折叠/);
   assert.equal(await page.locator('.relation-before').count(),4);
   assert.equal(await card('T7').getAttribute('aria-expanded'),null);
@@ -112,6 +113,15 @@ async function check(mobile){
   assert.equal(await page.locator('.relation-after').count(),1);
   await checkLayout();
   await shot(mobile?'mobile-downstream':'desktop-downstream');
+  const toggle=panel.locator('button.relation-toggle');
+  await press(toggle);
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  assert.equal(await panel.locator('.after-list').isVisible(),false);
+  await edges(mobile?[]:upstream);
+  await press(toggle);
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  assert.ok(await panel.locator('.after-list').isVisible());
+  await edges(mobile?[]:[...upstream,'T5>T6']);
   if(!mobile){
     await page.emulateMedia({reducedMotion:'reduce'});
     for(const width of [1150,961,960,390,360,1440]){
@@ -164,7 +174,7 @@ async function check(mobile){
     assert.equal(await paths.and(page.locator('.satisfied')).count(),1);
   }
   if(mobile)await press(page.locator('#flowToggle'));
-  await page.selectOption('#flowProject','报表中心');
+  await page.selectOption('#flowProject',JSON.stringify(['personal','报表中心']));
   assert.equal(await panel.count(),0);
   await press(card('T5').locator('.pair-name'));
   assert.match(await panel.innerText(),/筛选外/);
@@ -206,13 +216,20 @@ async function check(mobile){
   assert.equal(await panel.count(),0);
   // Only an explicit locate action leaves the overview.
   await press(card('T6').locator('.pair-name'));
-  await press(panel.locator('.before-list button').filter({hasText:'分享报表'}));
+  const row=panel.locator('.before-list button').filter({hasText:'分享报表'});
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async id=>window.copied=id}}));
+  await press(panel.locator('.before-list .relation-id[data-task-key=T5]'));
+  assert.equal(await page.evaluate(()=>window.copied),'T5');
+  assert.equal(await reader.count(),0);
+  await page.evaluate(()=>window.copied=null);
+  await press(row);
+  assert.equal(await page.evaluate(()=>window.copied),null,'row center copied ID instead of opening detail');
   assert.match(page.url(),/view=overview/);
   await press(reader.getByText('定位任务',{exact:true}));
   await page.locator('#board [data-id="T5"].spotlight').waitFor();
   assert.match(page.url(),/view=dev/);
   await page.close();
-  console.log(mobile?'Mobile Chrome touch passed':'Desktop Chrome, keyboard and resizing passed');
+  console.log(mobile?'Mobile touch passed':'Desktop, keyboard and resizing passed');
 }
 try{
   await check(false);

@@ -1,4 +1,5 @@
-// Synthetic Worker + in-memory SQLite. Optional local Chrome via PLAYWRIGHT_CORE.
+import {launchBrowser,viewportOptions} from './launch-browser.mjs';
+// Synthetic Worker + in-memory SQLite. Optional local browser via PLAYWRIGHT_CORE.
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,mkdirSync} from 'node:fs';
@@ -70,11 +71,12 @@ console.log('SQLite Worker: pending preserved, CAS, idempotency, evidence and',b
 
 async function check(browser,width){
  const mobile=width<600,errors=[];
- const page=await browser.newPage({viewport:{width,height:mobile?844:900},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+ const page=await browser.newPage({viewport:{width,height:mobile?844:900},...viewportOptions(mobile),serviceWorkers:'block'});
  page.setDefaultTimeout(3500);
  page.on('pageerror',e=>{console.error(e);errors.push(e.message)});
  await page.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url());
+  if(req.method()==='GET'&&u.origin===origin&&u.pathname==='/api/v2/coordinator-observation')return route.fulfill({status:503,body:''});
   if(req.method()==='GET'&&u.origin===origin&&['/','/api/v2/board'].includes(u.pathname)){
    const response=await get(u.pathname+u.search);
    return route.fulfill({contentType:response.headers.get('content-type'),body:await response.text(),status:response.status});
@@ -167,11 +169,10 @@ async function check(browser,width){
   renderApprovalZone({tasks})
  },board);
  assert.equal(await page.locator('.approval-command').count(),0);
- assert.deepEqual(errors,[]);await page.close();console.log(width,'Chrome passed')
+ assert.deepEqual(errors,[]);await page.close();console.log(width,'browser passed')
 }
-if(process.env.PLAYWRIGHT_CORE){
- const {chromium}=await import(process.env.PLAYWRIGHT_CORE);
- const browser=await chromium.launch({channel:'chrome',args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']});
+if(process.env.PLAYWRIGHT_CORE||process.env.BROWSER){
+ const browser=await launchBrowser();
  try{for(const w of [1366,390,320])await check(browser,w)}finally{await browser.close()}
  assert.equal((await call()).revision,board.revision)
 }
