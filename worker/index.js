@@ -867,6 +867,7 @@ body:has(#devicePanel[open]){overflow:hidden}
 .assignment-item small{grid-column:2}
 .assignment-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650}
 .assignment-item strong{grid-column:3;grid-row:1/3;font-size:21px}
+#historyIncrease{font-size:13px;line-height:1.5;overflow-wrap:anywhere;margin:0 0 8px}
 #assignmentClear{max-width:100%;overflow-wrap:anywhere;margin-bottom:7px;text-align:left}
 #assignmentDialog{width:470px;max-height:80dvh;overflow:hidden;padding:8px 14px 12px}
 #assignmentDialog[open]{display:flex;flex-direction:column}
@@ -1550,8 +1551,12 @@ body .release-next b{color:var(--text);white-space:nowrap}
  .family-link,.family-toggle{min-height:44px}
 }
 @media(max-width:650px){
- .flow-heading .overview-flow-toggle{width:100%;min-width:0}
- .flow-heading .overview-flow-toggle button{flex:1;min-height:44px;font-size:12px;padding:4px 0;white-space:nowrap}
+ #projectFlowList .flow-lane:has(.agent-open){container:agent-lane / inline-size}
+ @container agent-lane (max-width:175px){
+  #projectFlowList .flow-task-stack{grid-column:1/-1}
+ }
+ .flow-heading .overview-flow-toggle{width:100%;min-width:0;flex-wrap:wrap}
+ .flow-heading .overview-flow-toggle button{flex:1 1 4em;min-height:44px;font-size:12px;padding:4px 0;white-space:nowrap}
  .family-row{margin:0 4px 5px calc(4px + var(--depth)*5px);grid-template-columns:44px minmax(0,1fr) 57px}
  .family-link{flex-direction:column;align-items:start;justify-content:center;gap:1px;padding:3px 0}
  .family-name,.family-warning{white-space:nowrap;max-width:100%;width:100%;line-height:18px}
@@ -1911,8 +1916,8 @@ body main .toolbar .view-switch button.btn{max-width:100%;white-space:normal;min
 <div popover id="assignmentHelp">只统计已指定设备的未完成任务，按项目和维护分组去重。分配不表示设备在线、任务正在运行或存在依赖关系。筛选只影响项目流水，前置条件仍按全部任务判断。</div>
 <div id="assignmentBar" aria-hidden="true"></div><div id="assignmentLegend"></div>
 <dialog id="assignmentDialog" aria-labelledby="assignmentTitle"><div class="assignment-head"><h2 id="assignmentTitle">按设备查看</h2><button id="assignmentClose" aria-label="关闭设备列表" type="button">×</button></div><input id="assignmentQuery" type="search" placeholder="查找设备" aria-label="查找设备"><div id="assignmentChoices"></div></dialog></section></div>
-<div class="overview-sectionhead flow-heading"><div class="flow-heading-title"><h2>项目流水</h2><div class="overview-flow-toggle" role="group" aria-label="项目流水视图"><button type="button" data-flow-view="status" aria-pressed="false">状态视图</button><button type="button" data-flow-view="dependency" aria-pressed="true">依赖视图</button><button type="button" data-flow-view="family" aria-pressed="false">主子任务</button><button type="button" data-flow-view="trace" aria-pressed="false">回合轨迹</button></div></div><div class="flow-heading-right"><span id="statusHint" hidden>点选查看关联　蓝色前置 · 紫色下游</span><span class="flow-legend"><i class="legend-line waiting"></i> 等待前置任务 <i class="legend-line ready"></i> 前置已满足</span><span id="overviewProjectCount" aria-live="polite">全部任务 · 包含历史记录</span></div><div class="flow-tools"><input class="search" type="search" id="flowSearch" aria-label="搜索流水任务字段或编号" placeholder="搜索任务字段或编号"><button type="button" id="flowToggle" aria-controls="flowSet" aria-expanded="false"><svg class="ui-symbol" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9zM13 15h4v4h-4z"/></svg>筛选</button><div id="flowSet" class="flow-filters"><select id="flowProject" aria-label="流水项目"></select><select id="flowStage" aria-label="流水状态"></select><select id="flowDevice" aria-label="流水设备"></select><button type="button" id="flowReset" hidden aria-label="重置流水筛选">×</button></div></div></div><button type="button" id="assignmentClear" hidden></button><div class="project-flow-list" id="projectFlowList"></div>
-<div class="overview-sectionhead"><h2>近期动态</h2><span>跨项目已核实记录</span></div><section class="section" id="overviewEvents"></section></section>
+<div class="overview-sectionhead flow-heading"><div class="flow-heading-title"><h2>项目流水</h2><div class="overview-flow-toggle" role="group" aria-label="项目流水视图"><button type="button" data-flow-view="status" aria-pressed="false">状态视图</button><button type="button" data-flow-view="dependency" aria-pressed="true">依赖视图</button><button type="button" data-flow-view="family" aria-pressed="false">主子任务</button><button type="button" data-flow-view="trace" aria-pressed="false">回合轨迹</button></div></div><div class="flow-heading-right"><span id="statusHint" hidden>点选查看关联　蓝色前置 · 紫色下游</span><span class="flow-legend"><i class="legend-line waiting"></i> 等待前置任务 <i class="legend-line ready"></i> 前置已满足</span><span id="overviewProjectCount" aria-live="polite">全部任务 · 包含历史记录</span></div><div class="flow-tools"><input class="search" type="search" id="flowSearch" aria-label="搜索流水任务字段或编号" placeholder="搜索任务字段或编号"><button type="button" id="flowToggle" aria-controls="flowSet" aria-expanded="false"><svg class="ui-symbol" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9zM13 15h4v4h-4z"/></svg>筛选</button><div id="flowSet" class="flow-filters"><select id="flowProject" aria-label="流水项目"></select><select id="flowStage" aria-label="流水状态"></select><select id="flowDevice" aria-label="流水设备"></select><button type="button" id="flowReset" hidden aria-label="重置流水筛选">×</button></div></div></div><p id="historyIncrease" hidden></p><button type="button" id="assignmentClear" hidden></button><div class="project-flow-list" id="projectFlowList"></div>
+<div class="overview-sectionhead"><h2>项目事件</h2><span>项目事件单独登记。请在任务详情或回合轨迹中核对任务进展。</span></div><section class="section" id="overviewEvents"></section></section>
 <div class="empty-focus" id="emptyFocus" hidden><h2>这里准备好了</h2><p><span id="emptyFocusText">当前没有已归入此看板的任务。后续有新任务会按关注模式分配；明确属于另一类别的任务仍单独记录。</span></p><button type="button" class="btn" id="emptyOtherScope" hidden>查看其他范围</button></div><div class="toolbar"><div class="view-switch"><button class="btn active" id="boardTab" aria-pressed="true"><svg class="ui-symbol" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></svg>卡片看板</button><button class="btn" id="blockerTab" aria-pressed="false"><svg class="ui-symbol" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h12M9 12h12M9 19h12M3 4h2v2H3zM3 11h2v2H3zM3 18h2v2H3z"/></svg>阻塞清单</button><button class="btn" id="ideasOpen" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ideasDialog"><svg class="ui-symbol" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M9 15c0-3-4-3-4-7a7 7 0 0 1 14 0c0 4-4 4-4 7Z"/></svg>建议池</button><button class="btn archive-tab" id="archiveTab" aria-pressed="false"><svg class="ui-symbol" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/></svg>归档 <span class="archive-count" id="archiveTabCount">0</span></button></div><div class="right-tools"><input class="search" type="search" id="search" aria-label="搜索任务" placeholder="搜索任务或编号"><button type="button" id="filterToggle" aria-controls="filterSet" aria-expanded="false"><svg class="ui-symbol" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h6m4 0h8M3 17h10m4 0h4M9 5h4v4H9zM13 15h4v4h-4z"/></svg>筛选</button><div id="filterSet"><select id="projectPicker" aria-label="按项目筛选"></select><select id="stagePicker" aria-label="按状态筛选"></select><select id="typePicker" aria-label="按分类筛选"></select><select id="devicePicker" aria-label="按设备筛选"></select><button id="resetFilters" aria-label="清除筛选" hidden>×</button></div><div class="type-controls" id="typeControls" role="group" aria-label="任务分类" hidden><span class="type-filter-label">类型</span></div><select id="laneJump" class="lane-jump" aria-label="跳至状态栏"><option value="testing" id="jumpTesting">验收 / 复审</option><option value="queued" id="jumpQueued">待排期</option><option value="working" id="jumpWorking">开发中</option><option value="blocked">有阻塞</option><option value="done" id="jumpDone">已结束</option></select></div></div>
 <div class="workline"><div class="release-next"><svg class="ui-symbol" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4c5-4 9 4 15 0v10c-5 4-10-4-15 0"/></svg><b>当前重点</b><span id="next">等待同步</span></div>
 <button id="openBlocks">等待阻塞 <span id="blockSummary"></span>　查看清单 ›</button><button id="rulesInfo" popovertarget="layout-note">启动规则</button></div><div id="mobileStageSwitch" class="mobile-stage-switch" role="group" aria-label="手机任务状态筛选"></div><p class="layout-note" id="layout-note" popover>将待排期任务拖入开发中，或点击「启动」发出请求；实际状态由 助手 核实更新。</p>
@@ -2655,7 +2660,9 @@ function sizePairs(){
   const target=slot?.querySelector('.agent-open');
   if(!target)continue;
   const box=chip.getBoundingClientRect(),root=slot.getBoundingClientRect();
-  hits.push([target,box.left-root.left,box.width,box.top-root.top]);
+  // DOMRects include CSS zoom. Position the hit target in the slot's local units.
+  const scale=root.width/slot.offsetWidth;
+  hits.push([target,(box.left-root.left)/scale,box.width/scale,(box.top-root.top)/scale]);
  }
  for(const [button,left,width,top] of hits){
   Object.assign(button.style,{left:left+'px',width:width+'px',height:'24px',top:(top+1)+'px'});
@@ -2837,6 +2844,7 @@ function assignmentSegments(rows){
  return rows.length<=4?rows:[...rows.slice(0,3),{name:'其余 '+(rows.length-3)+' 台',more:true,count:rows.slice(3).reduce((n,r)=>n+r.count,0)}];
 }
 function selectAssignment(name,origin){
+ recordDelta.reset();
  filterValues.device='';assignmentFilter=assignmentFilter===name?null:name;
  renderOverview(data);
  const button=origin&&Array.from(el('assignmentLegend').children).find(b=>b.dataset.device===origin);
@@ -3084,6 +3092,45 @@ function traceVersionOf(x){
   x.constraints.length===x.snapshot.tasks.length&&x.snapshot.tasks.every((t,i)=>x.constraints[i]?.task_id===t.id&&!x.constraints[i].corrupt);
  return valid?{generation:x.generation,revision:x.revision,receipt:x.receipt_revision,stamp:x.updated_at}:null;
 }
+// Only a completed board read can advance the comparison. Rendering supplies
+// membership, never evidence. A temporary authority fence hides the prior result.
+const recordDelta=(()=>{
+ let epoch=0,baseline=new Map(),context=null,visibleIds=new Set();
+ function hide(){
+  const line=el('historyIncrease');
+  if(line&&!line.hidden){line.hidden=true;line.textContent=''}
+ }
+ function reset(){
+  epoch++;baseline.clear();context=null;visibleIds=new Set();hide()
+ }
+ function commit(start,snapshot,generation){
+  const line=el('historyIncrease');
+  if(!line?.isConnected||start!==epoch)return;
+  if(!constraintsReady||category!=='overview'||document.visibilityState!=='visible'){reset();return}
+  const key=JSON.stringify([generation,viewFocus(),overviewFlowMode,assignmentFilter,filterValues,el('flowSearch').value]);
+  const next=new Map();
+  let total=0;
+  for(const t of snapshot.tasks){
+   const g=t._guard,count=g?.history_count;
+   if(!visibleIds.has(t.id)||typeof t.id!=='string'||!t.id.trim()||
+      !['work','personal'].includes(t.scope)||typeof t.project!=='string'||!t.project.trim()||
+      !Number.isSafeInteger(count)||count<0||g.task_id!==t.id||g.corrupt||g.invalid||g.project_archived||
+      g.scope!==t.scope||g.project!==t.project)continue;
+   const id=JSON.stringify([generation,t.id,t.scope,t.project,isMaintenance(t)?'maintenance':'dev']);
+   // Count each identity once. A decrease discards its previous contribution.
+   const prior=context===key&&baseline.get(id);
+   const increased=!!prior&&(count>prior.count||count===prior.count&&prior.increased);
+   next.set(id,{count,increased});
+   if(increased)total++;
+  }
+  baseline=next;context=key;
+  const text=total?'本次查看期间，'+total+' 项可见任务的历史记录数增加。记录变化不代表正在运行。':'';
+  if(line.textContent!==text)line.textContent=text;
+  const hidden=total===0;
+  if(line.hidden!==hidden)line.hidden=hidden
+ }
+ return {reset,hide,commit,begin:()=>epoch,showing(ids){visibleIds=ids}};
+})();
 function setTraceReadVersion(x){
  const next=traceVersionOf(x);
  if(JSON.stringify(next)!==JSON.stringify(traceReadVersion)){traceReadVersion=next;clearTraceHistory();}
@@ -3332,6 +3379,7 @@ function renderOverview(s){
  const matchFlow=updateFlowFilters(tasks);
  const visible=tasks.filter(t=>matchFlow(t)&&(!assignmentFilter||assignmentName(t)===assignmentFilter));
  const visibleIds=new Set(visible.map(t=>t.id));
+ recordDelta.showing(visibleIds);
  for(const t of visible){const p=t.project||s.project,scope=overviewScope(t),key=JSON.stringify([p,scope]);if(!groups.has(key))groups.set(key,{project:p,scope,tasks:[]});groups.get(key).tasks.push(t)}
  const edges=[],outsideEdges=[];
  for(const t of (overviewFlowMode==='status'?tasks:visible))for(const d of directDependencies(tasks,t).items){
@@ -3403,7 +3451,7 @@ function renderOverview(s){
  }
  if(!visible.length)root.append(make('p','overview-empty','暂无匹配任务，请调整筛选条件。'));
  activeOverviewEdges=overviewFlowMode==='dependency'?edges.concat(outsideEdges):[];queueDependencyDraw();
- const events=el('overviewEvents');events.replaceChildren();for(const e of s.events.slice(0,12)){const row=make('div','event');row.append(make('time','',e.time),make('span','',(e.project?e.project+' · ':'')+e.text));events.append(row)}if(!events.children.length)events.append(make('p','overview-empty','暂无已核实记录。'));
+ const events=el('overviewEvents');events.replaceChildren();for(const e of s.events.slice(0,12)){const row=make('div','event');row.append(make('time','',e.time),make('span','',(e.project?e.project+' · ':'')+e.text));events.append(row)}if(!events.children.length)events.append(make('p','overview-empty','暂无单独登记的项目事件。'));
 }
 
 let activeOverviewEdges=[],dependencyFrame=0;
@@ -3418,7 +3466,16 @@ function roundedDependencyPath(points){
  }
  if(p.length>1)d+=' L'+p[p.length-1].join(' ');return d
 }
-function queueDependencyDraw(){cancelAnimationFrame(dependencyFrame);dependencyFrame=requestAnimationFrame(()=>{if(category!=='overview')return;sizePairs();if(overviewFlowMode==='dependency')drawCausalLinks();else if(overviewFlowMode==='status')drawDependencyLinks()})}
+function queueDependencyDraw(){
+ cancelAnimationFrame(dependencyFrame);
+ if(revoked)return;
+ dependencyFrame=requestAnimationFrame(()=>{
+  if(revoked||category!=='overview'||!el('projectFlowList')?.isConnected)return;
+  sizePairs();
+  if(overviewFlowMode==='dependency')drawCausalLinks();
+  else if(overviewFlowMode==='status')drawDependencyLinks()
+ })
+}
 // Only direct dependency records enter this index. Hidden endpoints stay in
 // the text list, never as duplicate tasks or invented line anchors.
 let spotlight=null;
@@ -3632,7 +3689,7 @@ function projectKeyOf(t){return JSON.stringify([scopeOf(t),projectOf(t)])}
 function projectTitle(key){if(!key)return '';const [scope,name]=JSON.parse(key);return scopeTitle(scope)+' · '+name}
 function browseScope(value){
  if(!Object.hasOwn(focusLabels,value)||focusBusy||prioritySaving)return;
- detailScopeOverride=value;resetWorkspace();mobileLane='all';if(data)render(data)
+ recordDelta.reset();detailScopeOverride=value;resetWorkspace();mobileLane='all';if(data)render(data)
 }
 function viewFocus(){return detailScopeOverride||focus}function relevant(t){return viewFocus()==='all'||scopeOf(t)===viewFocus()}function projectOf(t){return t.project||data?.project||'开发项目'}function relevantTasks(){return categoryTasks().filter(relevant)}
 let projectSelections={};try{projectSelections=JSON.parse(localStorage.getItem('dev-board-project-v1')||'{}')||{}}catch{}if(typeof projectSelections!=='object'||Array.isArray(projectSelections))projectSelections={};
@@ -3649,7 +3706,7 @@ function scoped(){const p=activeProject();return relevantTasks().filter(t=>!p||p
 function chooseProject(p){projectSelections[viewFocus()]=p;try{localStorage.setItem('dev-board-project-v1',JSON.stringify(projectSelections))}catch{}if(data)render(data);const button=Array.from(el('projectChoices').children).find(b=>b.dataset.project===p);button?.focus()}
 function renderProjects(){const root=el('projectChoices');root.replaceChildren();const groups=projectGroups(),selected=activeProject();el('projectNav').hidden=category==='maintenance'||groups.size<2;for(const [p,n] of [['',relevantTasks().length],...groups]){const b=make('button','project-choice',projectTitle(p)||'全部项目');b.type='button';b.dataset.project=p;b.setAttribute('aria-pressed',p===selected?'true':'false');b.append(make('span','count',n));b.addEventListener('click',()=>chooseProject(p));root.append(b)}}
 
-async function chooseFocus(value){if(revoked||busy||!constraintsReady||!Object.hasOwn(focusLabels,value)||focusBusy||prioritySaving)return;focusBusy=true;const previous=focus,previousOverride=detailScopeOverride;detailScopeOverride=null;focus=value;if(data)render(data);try{const r=await fetch('/api/v2/focus',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({focus:value})});if(r.status===401||r.status===403){revokeBoard();return}if(!r.ok)throw Error('failed');const v=await r.json();focus=v.focus;if(data)render(data)}catch{focus=previous;detailScopeOverride=previousOverride;if(data)render(data);if(!revoked)el('connection').textContent='聚焦同步失败，可重试'}finally{focusBusy=false}}
+async function chooseFocus(value){if(revoked||busy||!constraintsReady||!Object.hasOwn(focusLabels,value)||focusBusy||prioritySaving)return;recordDelta.reset();focusBusy=true;const previous=focus,previousOverride=detailScopeOverride;detailScopeOverride=null;focus=value;if(data)render(data);try{const r=await fetch('/api/v2/focus',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({focus:value})});if(r.status===401||r.status===403){revokeBoard();return}if(!r.ok)throw Error('failed');const v=await r.json();focus=v.focus;if(data)render(data)}catch{focus=previous;detailScopeOverride=previousOverride;if(data)render(data);if(!revoked)el('connection').textContent='聚焦同步失败，可重试'}finally{focusBusy=false}}
 try{const key='dev-board-layout-v1';if(localStorage.getItem(key)!==null)localStorage.removeItem(key)}catch{}
 const el=id=>document.getElementById(id),done=t=>['merged','deployed','complete'].includes(t.status),working=t=>['working','review','testing'].includes(t.status);
 function make(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
@@ -4448,6 +4505,7 @@ function maintenanceDevices(){
  host.classList.toggle('many',rows.length>4);
 }
 function setupWorkplace(){
+ document.addEventListener('visibilitychange',recordDelta.reset);
  for(const id of ['filterToggle','flowToggle']){
   const toggle=el(id),filters=el(toggle.getAttribute('aria-controls'));
   const search=el(id==='flowToggle'?'flowSearch':'search');
@@ -4462,7 +4520,7 @@ function setupWorkplace(){
   };
   filters.onkeydown=e=>{if(e.key==='Escape'&&filters.classList.contains('opened')){toggle.click();toggle.focus()}};
  }
- debounceInput(el('flowSearch'),()=>{if(data)renderOverview(data)});
+ debounceInput(el('flowSearch'),()=>{if(data)renderOverview(data)},recordDelta.reset);
  el('projectPicker').onchange=e=>{resetWorkspace();mobileLane='all';chooseProject(e.target.value);el('projectPicker').focus({preventScroll:true})};
  el('typePicker').onchange=e=>{selectedType=e.target.value||'all';cancelInteraction();if(data)render(data)};
  for(const key of ['stage','device'])el(key+'Picker').onchange=e=>{
@@ -4470,10 +4528,10 @@ function setupWorkplace(){
  };
  el('resetFilters').onclick=()=>{resetWorkspace();selectedType='all';mobileLane='all';cancelJournal();el('search').value='';chooseProject('');el('search').focus({preventScroll:true})};
  for(const [id,key] of [['flowDevice','device'],['flowStage','stage'],['flowProject','project']])el(id).onchange=e=>{
-  if(key==='device')assignmentFilter=null;
+  recordDelta.reset();if(key==='device')assignmentFilter=null;
   filterValues[key]=e.target.value;if(data)renderOverview(data);
  };
- el('flowReset').onclick=()=>{el('flowSearch').value='';assignmentFilter=null;filterValues.project=filterValues.stage=filterValues.device='';if(data)renderOverview(data);el('flowProject').focus({preventScroll:true})};
+ el('flowReset').onclick=()=>{recordDelta.reset();el('flowSearch').value='';assignmentFilter=null;filterValues.project=filterValues.stage=filterValues.device='';if(data)renderOverview(data);el('flowProject').focus({preventScroll:true})};
  el('openBlocks').onclick=()=>{switchView('blockers');el('blockerTab').focus()};
  el('approvalToggle').onclick=()=>{
   const closed=el('approvalCards').hidden;decisionExpanded=closed;
@@ -4766,7 +4824,7 @@ function cancelJournal(){
 }
 function revokeBoard(){
  if(revoked)return;
- revoked=true;clearTimeout(toastTimer);cancelInteraction();cardMeta.hide();
+ revoked=true;cancelAnimationFrame(dependencyFrame);recordDelta.reset();clearTimeout(toastTimer);cancelInteraction();cardMeta.hide();
  el('ideasDialog').dispatchEvent(new Event('board-revoked'));document.removeEventListener('visibilitychange',restoreCoordinatorView);cancelJournal();clearTraceHistory();clearTimeout(decisionTimer);clearTimeout(deviceTimer);
  clearTimeout(coordinatorExpiry);coordinatorSnapshot=null;priority=null;ordering=false;
  constraintsReady=false;ideasBoardRevision=receiptRevision=boardGeneration=data=deviceSnapshot=activeReader=null;
@@ -4849,6 +4907,7 @@ function frameKey(x,observation){
 let busy=false;
 async function refresh(){
  if(revoked||busy||focusBusy||drag||keyboardDrag||prioritySaving)return;
+ const recordEpoch=recordDelta.begin();
  const button=el('refresh');busy=true;button.disabled=true;button.setAttribute('aria-busy','true');
  try{
   const x=await collectPages();
@@ -4861,6 +4920,7 @@ async function refresh(){
   // New constraints revoke both old actions and displayed observation evidence
   // before any auxiliary request can delay repaint. Keep the admission watermark.
   if(data&&recordChanged){
+   recordDelta.hide();
    constraintsReady=false;ideasBoardRevision=null;applyCoordinatorSnapshot(null);cancelJournal();setTraceReadVersion(null);
    priority=null;ordering=false;repaint(data);activeReader?.sync(true)
   }
@@ -4869,7 +4929,9 @@ async function refresh(){
   const observation=obsRun===coordinatorRun&&document.visibilityState==='visible'?next:null;
   if(Object.hasOwn(focusLabels,x.focus))focus=x.focus;
   const key=frameKey(x,observation);
-  if(key===lastFrame&&lastDisplay===displayKey()&&constraintsReady&&coordinatorSnapshot===observation&&!submitting.size)return;
+  if(key===lastFrame&&lastDisplay===displayKey()&&constraintsReady&&coordinatorSnapshot===observation&&!submitting.size){
+   recordDelta.commit(recordEpoch,projected,x.generation);return
+  }
   const changed=boardGeneration!==x.generation||ideasBoardRevision!==x.revision||receiptRevision!==x.receipt_revision;
   if(changed)cancelJournal();
   boardGeneration=x.generation;receiptRevision=x.receipt_revision;boardGuardKey=guardKey;
@@ -4882,8 +4944,10 @@ async function refresh(){
   const until=Date.parse(deviceSnapshot?.checked_at)+720001-Date.now();
   if(until>0)deviceTimer=setTimeout(()=>{if(!revoked){renderDeviceGlance(renderDevices());maintenanceDevices()}},Math.min(until,2147483647));
   if(changed&&el('search').value.trim()&&!searchPending)void findJournal();
-  overviewSync(false,x.persisted);el('connection').textContent=constraintsReady?'已同步':'约束待核实'
+  overviewSync(false,x.persisted);el('connection').textContent=constraintsReady?'已同步':'约束待核实';
+  recordDelta.commit(recordEpoch,projected,x.generation)
  }catch{
+  recordDelta.reset();
   if(revoked)return;
   const lostAuthority=constraintsReady;lastFrame='';cancelJournal();constraintsReady=false;ideasBoardRevision=null;priority=null;ordering=false;
   deviceSnapshot=null;setTraceReadVersion(null);applyCoordinatorSnapshot(null);
@@ -4899,7 +4963,7 @@ function restoreCoordinatorView(){
 }
 document.addEventListener('visibilitychange',restoreCoordinatorView);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')clearTraceHistory()});
-window.addEventListener('pageshow',e=>{if(!revoked&&e.persisted){clearTraceHistory();restoreCoordinatorView()}});
+window.addEventListener('pageshow',e=>{if(!revoked&&e.persisted){recordDelta.reset();clearTraceHistory();restoreCoordinatorView()}});
 function syncViewAddress(){
  try{
   const url=new URL(location.href);
@@ -4915,6 +4979,7 @@ let sourceView=null;
 el('returnSource').onclick=()=>{
  const prior=sourceView;if(!prior||!data)return;
  el('returnSource').hidden=true;
+ recordDelta.reset();
  ({category,view,selectedType,mobileLane,detailScopeOverride,projectSelections}=prior);
  Object.assign(workspaceFilters,prior.filters);cancelJournal();el('search').value=prior.query;
  syncViewAddress();render(data);sourceView=null;switchView(view);
@@ -4927,7 +4992,7 @@ function jumpToTask(t,restoreOrigin,panel=null){
  sourceView??={restoreOrigin,panel,category,view,selectedType,mobileLane,detailScopeOverride,projectSelections:{...projectSelections},
   filters:{...workspaceFilters},query:el('search').value,x:scrollX,y:scrollY};
  el('returnSource').hidden=false;cancelJournal();
- resetWorkspace();category=isMaintenance(current)?'maintenance':'dev';syncViewAddress();
+ recordDelta.reset();resetWorkspace();category=isMaintenance(current)?'maintenance':'dev';syncViewAddress();
  detailScopeOverride=scopeOf(current)==='unknown'?'all':scopeOf(current);
  if(category==='dev')projectSelections[viewFocus()]=projectKeyOf(current);
  el('search').value='';selectedType='all';mobileLane=currentLane(current);view='board';render(data);
@@ -4938,10 +5003,10 @@ function jumpToTask(t,restoreOrigin,panel=null){
   target.scrollIntoView({block:'center',inline:'nearest',behavior:reduced()?'instant':'smooth'});
   setTimeout(()=>target.classList.remove('spotlight'),3500);announce('已定位 '+current.name+'，当前聚焦不变。')}
 }
-document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{if(category===b.dataset.category)return;category=b.dataset.category;selectedType='all';mobileLane='all';cancelJournal();sourceView=null;el('returnSource').hidden=true;storeView();el('search').value='';if(data)render(data);else overviewSync(true,false);switchView('board');if(category==='overview')refresh()}));el('emptyOtherScope').addEventListener('click',()=>browseScope('all'));
+document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{if(category===b.dataset.category)return;recordDelta.reset();category=b.dataset.category;selectedType='all';mobileLane='all';cancelJournal();sourceView=null;el('returnSource').hidden=true;storeView();el('search').value='';if(data)render(data);else overviewSync(true,false);switchView('board');if(category==='overview')refresh()}));el('emptyOtherScope').addEventListener('click',()=>browseScope('all'));
 el('refresh').addEventListener('click',refresh);el('boardTab').addEventListener('click',()=>switchView('board'));el('blockerTab').addEventListener('click',()=>switchView('blockers'));el('archiveTab').addEventListener('click',()=>switchView('archive'));el('archiveBack').addEventListener('click',()=>{switchView('board');el('boardTab').focus({preventScroll:true})});el('laneJump').addEventListener('change',e=>{switchView('board');el('lane-'+e.target.value)?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'start'})});
 el('copy').addEventListener('click',async()=>{if(!data)return;const rows=['任务 | 阻塞 | 下一步',...blockerGroups().flatMap(([,items])=>items).map(t=>t.id+' '+t.name+' | '+(blockerReason(t))+' | '+t.next)];try{await navigator.clipboard.writeText(rows.join(String.fromCharCode(10)));el('copy').textContent='已复制';setTimeout(()=>el('copy').textContent='复制阻塞表',1500)}catch{el('copy').textContent='复制失败'}});
-document.querySelectorAll('[data-flow-view]').forEach(b=>b.addEventListener('click',()=>{const m=b.dataset.flowView;if(!['status','dependency','family','trace'].includes(m)||m===overviewFlowMode)return;overviewFlowMode=m;try{localStorage.setItem('dev-board-overview-flow-v1',m)}catch{}if(data&&category==='overview')renderOverview(data)}));
+document.querySelectorAll('[data-flow-view]').forEach(b=>b.addEventListener('click',()=>{const m=b.dataset.flowView;if(!['status','dependency','family','trace'].includes(m)||m===overviewFlowMode)return;recordDelta.reset();overviewFlowMode=m;try{localStorage.setItem('dev-board-overview-flow-v1',m)}catch{}if(data&&category==='overview')renderOverview(data)}));
 document.querySelectorAll('[data-focus]').forEach(b=>b.addEventListener('click',()=>browseScope(b.dataset.focus)));window.addEventListener('resize',queueDependencyDraw);if(typeof ResizeObserver!=='undefined')new ResizeObserver(queueDependencyDraw).observe(el('projectFlowList'));document.fonts?.ready.then(queueDependencyDraw);refresh();setInterval(()=>{if(!document.hidden)refresh()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 ;(()=>{
  const dlg=el('ideasDialog'),body=el('ideasBody'),note=el('ideasNote'),query=el('ideasQuery'),tabs=el('ideasTabs');
