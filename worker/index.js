@@ -1363,7 +1363,10 @@ body .release-next b{color:var(--text);white-space:nowrap}
 @container (max-width:246px){#board .agent-word{display:none}#board .dev-card .task-identity{gap:3px}}
 @container (max-width:245px){#board .dev-card .card-head-right:has(.review,.testing,.merged,.deployed) .agent-state{display:none}}
 @container (max-width:215px){#board .dev-card .task-kind{font-size:10px;padding:1px 3px}#board .dev-card .task-id{font-size:10px}#board .dev-card .agent-count{padding:0 2px;gap:2px}#board .dev-card .status{font-size:11px}}
-#agentDetail{width:min(360px,calc(100vw - 24px));max-height:75vh;overflow:auto;overflow-wrap:anywhere;color:#243851;background:white;border:1px solid #cdd9e7;border-radius:14px;padding:16px;font-size:14px;line-height:1.55}
+#agentDetail{position:fixed;inset:0;margin:auto;width:360px;max-width:calc(100% - 24px);max-height:75%;overflow-wrap:anywhere;color:#243851;background:white;border:1px solid #cdd9e7;border-radius:14px;padding:16px;font-size:14px;line-height:1.55}
+#agentDetail[open]{display:flex;flex-direction:column}
+#agentDetail>.agent-body{min-height:0;overflow:auto;overscroll-behavior:contain}
+#agentDetail>button{flex:none}
 #agentDetail::backdrop{background:#15294638}
 #agentDetail h3{margin:0;font-size:16px}
 #agentDetail p{margin:8px 0;color:#53647b}
@@ -2565,18 +2568,19 @@ function inspectAgents(t,view,opener=document.activeElement){
  closeWait();cardMeta.hide();
  const dlg=make('dialog','');dlg.id='agentDetail';dlg.setAttribute('aria-labelledby','agentHeading');
  dlg.coordinatorOrigin={opener,id:t.id,scope:t.scope||'',project:t.project||'',category,context:coordinatorControlContext(opener),projection:opener?.dataset.observationProjection??null};
+ const content=make('section','agent-body');
  const title=make('h3','',view.full);title.id='agentHeading';
  const taskName=make('p');taskName.append(taskKey(t,'agent-task-key',true),document.createTextNode(' · '+t.name));
- dlg.append(title,taskName,make('p','',statusLabel(t)+' · 执行状态 '+flowExecution(t)));
+ content.append(title,taskName,make('p','',statusLabel(t)+' · 执行状态 '+flowExecution(t)));
  if(view.rows.length){
-  dlg.append(make('p','',view.note));
+  content.append(make('p','',view.note));
   for(const row of view.rows){
    const line=make('div','',row.role+' · '+row.state);
-   line.append(make('small','',row.time));dlg.append(line);
+   line.append(make('small','',row.time));content.append(line);
   }
- }else dlg.append(make('p','',view.note||'当前执行状态待核实。内部 Agent 总数未知。'));
+ }else content.append(make('p','',view.note||'当前执行状态待核实。内部 Agent 总数未知。'));
  const close=make('button','','关闭');close.type='button';close.onclick=()=>dlg.close();
- dlg.append(close);
+ dlg.append(content,close);
  const expiry=view.expires?setTimeout(()=>{if(dlg.open)closeCoordinatorDetail(dlg)},Math.min(2147483647,view.expires-Date.now())):0;
  dlg.onclose=()=>{clearTimeout(expiry);dlg.remove()};document.body.append(dlg);dlg.showModal();
 }
